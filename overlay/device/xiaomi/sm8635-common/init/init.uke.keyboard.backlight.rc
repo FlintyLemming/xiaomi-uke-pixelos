@@ -1,0 +1,13 @@
+on post-fs-data
+    mkdir /data/vendor/uke_keyboard 0770 root system
+    mkdir /data/vendor/uke_keyboard/backlight 0700 root root
+    restorecon_recursive /data/vendor/uke_keyboard/backlight
+
+service vendor.uke-keyboard-backlight /vendor/bin/uke-keyboard-backlight.sh
+    class late_start
+    user root
+    group root
+    disabled
+
+on property:sys.boot_completed=1
+    start vendor.uke-keyboard-backlight

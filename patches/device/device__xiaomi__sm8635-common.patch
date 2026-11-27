@@ -1,0 +1,613 @@
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 0e825ce..71dab18 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -96,14 +96,14 @@ BOARD_DTBOIMG_PARTITION_SIZE := 25165824
+ BOARD_INIT_BOOT_IMAGE_PARTITION_SIZE := 8388608
+ BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 100663296
+ BOARD_RECOVERYIMAGE_PARTITION_SIZE := 104857600
+-BOARD_SUPER_PARTITION_SIZE := 8321499136
++BOARD_SUPER_PARTITION_SIZE := 11274289152
+ 
+ BOARD_FLASH_BLOCK_SIZE := 262144 # (BOARD_KERNEL_PAGESIZE * 64)
+ 
+ BOARD_USES_METADATA_PARTITION := true
+ 
+ BOARD_XIAOMI_DYNAMIC_PARTITIONS_PARTITION_LIST := odm product system system_dlkm system_ext vendor vendor_dlkm
+-BOARD_XIAOMI_DYNAMIC_PARTITIONS_SIZE := 8317304832 # (BOARD_SUPER_PARTITION_SIZE - 4 MiB)
++BOARD_XIAOMI_DYNAMIC_PARTITIONS_SIZE := 11270094848 # (BOARD_SUPER_PARTITION_SIZE - 4 MiB)
+ BOARD_SUPER_PARTITION_GROUPS := xiaomi_dynamic_partitions
+ 
+ $(foreach p, $(call to-upper, $(BOARD_XIAOMI_DYNAMIC_PARTITIONS_PARTITION_LIST)), \
+@@ -150,9 +150,11 @@ DEVICE_MANIFEST_FILE := \
+     $(AUDIO_HAL_DIR)/configs/common/manifest_non_qmaa_extn.xml \
+     $(COMMON_PATH)/configs/vintf/manifest.xml
+ 
+-# Vendor security patch
+-BOOT_SECURITY_PATCH := 2026-01-01
+-VENDOR_SECURITY_PATCH := $(BOOT_SECURITY_PATCH)
++# Boot security patch
++BOOT_SECURITY_PATCH := 2026-10-01
++
++# Vendor security patch from OS4.0.4.0.XOZCNXM
++VENDOR_SECURITY_PATCH := 2026-10-01
+ 
+ # Verified Boot
+ BOARD_AVB_ENABLE := true
+diff --git a/common.mk b/common.mk
+index 402f417..8849ed1 100644
+--- a/common.mk
++++ b/common.mk
+@@ -116,9 +116,7 @@ PRODUCT_PACKAGES += \
+     android.hardware.graphics.composer3-V2-ndk.vendor \
+     vendor.qti.hardware.display.composer3-V1-ndk.vendor
+ 
+-# Dolby
+-PRODUCT_PACKAGES += \
+-    DolbyAtmos
++# Dolby (omitted per uke audio fix)
+ 
+ # DRM
+ PRODUCT_PACKAGES += \
+@@ -172,9 +170,12 @@ PRODUCT_PACKAGES += \
+ 
+ # Init
+ PRODUCT_PACKAGES += \
+-    init.pen.events.sh \
+     init.qcom.recovery.rc \
+-    init.sm8635.rc
++    init.sm8635.rc \
++    init.uke.keyboard.rc \
++    uke-keyboard-auth \
++    uke-midevauth-tokenhelper \
++    uke-keyboard-capslock
+ 
+ # IPA
+ PRODUCT_PACKAGES += \
+@@ -230,13 +231,14 @@ PRODUCT_PACKAGES += \
+     vendor_dsp_mountpoint \
+     vendor_firmware_mnt_mountpoint
+ 
+-# Parts
+-PRODUCT_PACKAGES += \
+-    XiaomiParts
++# Parts (omitted per uke build)
+ 
+ # Pen
++UKE_INCLUDE_PEN_SUPPORT ?= true
++ifeq ($(UKE_INCLUDE_PEN_SUPPORT),true)
+ PRODUCT_PACKAGES += \
+     XiaomiPen
++endif
+ 
+ # Power
+ PRODUCT_PACKAGES += \
+@@ -359,3 +361,12 @@ PRODUCT_PACKAGES += \
+ 
+ # Inherit from the proprietary files makefile.
+ $(call inherit-product, vendor/xiaomi/sm8635-common/sm8635-common-vendor.mk)
++
++# Uke input-device configuration
++PRODUCT_COPY_FILES += \
++    device/xiaomi/sm8635-common/idc/Vendor_15d9_Product_00a3.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_15d9_Product_00a3.idc
++
++ifeq ($(UKE_INCLUDE_PEN_SUPPORT),true)
++PRODUCT_COPY_FILES += \
++    device/xiaomi/sm8635-common/idc/NVTCapacitivePenP81c.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/NVTCapacitivePenP81c.idc
++endif
+diff --git a/configs/audio/audio_policy_configuration.xml b/configs/audio/audio_policy_configuration.xml
+index c6469f9..9b96ba5 100644
+--- a/configs/audio/audio_policy_configuration.xml
++++ b/configs/audio/audio_policy_configuration.xml
+@@ -301,7 +301,7 @@
+                 <route type="mix" sink="Earpiece"
+                        sources="primary output,deep_buffer,direct_pcm,compressed_offload,voip_rx,mmap_no_irq_out"/>
+                 <route type="mix" sink="Speaker"
+-                       sources="primary output,deep_buffer,direct_pcm,compressed_offload,voip_rx,mmap_no_irq_out"/>
++                       sources="primary output,direct_pcm,compressed_offload,voip_rx,mmap_no_irq_out"/>
+                 <route type="mix" sink="Wired Headset"
+                        sources="primary output,deep_buffer,direct_pcm,compressed_offload,voip_rx,mmap_no_irq_out"/>
+                 <route type="mix" sink="Wired Headphones"
+@@ -337,11 +337,11 @@
+                 <route type="mix" sink="mmap_no_irq_in"
+                        sources="Built-In Mic,Built-In Back Mic,Wired Headset Mic"/>
+                 <route type="mix" sink="BT A2DP Out"
+-                       sources="primary output,deep_buffer,direct_pcm,compressed_offload,voip_rx"/>
++                       sources="primary output,direct_pcm,compressed_offload,voip_rx"/>
+                 <route type="mix" sink="BT A2DP Headphones"
+-                       sources="primary output,deep_buffer,direct_pcm,compressed_offload,voip_rx"/>
++                       sources="primary output,direct_pcm,compressed_offload,voip_rx"/>
+                 <route type="mix" sink="BT A2DP Speaker"
+-                       sources="primary output,deep_buffer,direct_pcm,compressed_offload,voip_rx"/>
++                       sources="primary output,direct_pcm,compressed_offload,voip_rx"/>
+             </routes>
+ 
+         </module>
+diff --git a/configs/vintf/framework_compatibility_matrix.xml b/configs/vintf/framework_compatibility_matrix.xml
+index 68bf771..b2b2764 100644
+--- a/configs/vintf/framework_compatibility_matrix.xml
++++ b/configs/vintf/framework_compatibility_matrix.xml
+@@ -110,6 +110,14 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
++    <hal format="aidl" optional="true">
++        <name>vendor.xiaomi.hardware.aidl.midevauth</name>
++        <version>1</version>
++        <interface>
++            <name>IMidevauthService</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
+     <hal format="aidl" optional="true">
+         <name>vendor.xiaomi.hardware.micharge</name>
+         <version>2</version>
+diff --git a/extract-files.py b/extract-files.py
+index 09925df..7b161d1 100755
+--- a/extract-files.py
++++ b/extract-files.py
+@@ -60,6 +60,10 @@ lib_fixups: lib_fixups_user_type = {
+ }
+ 
+ blob_fixups: blob_fixups_user_type = {
++    'odm/etc/dolby_vision.cfg': blob_fixup()
++        .regex_replace('# Display : \n', '# Display :\n'),
++    'vendor/bin/vendor_modprobe.sh': blob_fixup()
++        .regex_replace('\t  \tdone', '\t\tdone'),
+     (
+         'odm/lib64/libcamxcommonutils.so',
+         'odm/lib64/libmialgoengine.so',
+@@ -214,14 +218,12 @@ blob_fixups: blob_fixups_user_type = {
+         .replace_needed('libprotobuf-cpp-full.so', 'libprotobuf-cpp-full-21.7.so'),
+     'vendor/etc/ueventd.rc': blob_fixup()
+         .add_line_if_missing('\n# Charger\n/sys/class/qcom-battery     night_charging            0660    system  system'),
+-    'system_ext/lib64/libwfdcommonutils.so': blob_fixup()
+-        .remove_needed('libheif.so'),
+     'system_ext/lib64/libwfdmmsrc_system.so': blob_fixup()
+         .add_needed('libaudiobase.so')
+         .add_needed('libgui_shim.so'),
+     'system_ext/lib64/libwfdservice.so': blob_fixup()
+         .add_needed('libaudioclient_shim.so')
+-        .replace_needed('android.media.audio.common.types-V4.cpp.so', 'android.media.audio.common.types-V5-cpp.so'),
++        .replace_needed('android.media.audio.common.types-V4-cpp.so', 'android.media.audio.common.types-V5-cpp.so'),
+     'vendor/lib64/c2.dolby.client.so': blob_fixup()
+         .add_needed('dolbycodec_shim.so'),
+     'vendor/lib64/com.qti.feature2.anchorsync.so': blob_fixup()
+diff --git a/init/Android.bp b/init/Android.bp
+index d43aecb..084d21e 100644
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -17,8 +17,45 @@ prebuilt_etc {
+     vendor: true,
+ }
+ 
++prebuilt_etc {
++    name: "init.uke.keyboard.rc",
++    src: "init.uke.keyboard.rc",
++    sub_dir: "init",
++    vendor: true,
++}
++
++sh_binary {
++    name: "uke-keyboard-auth",
++    src: "uke-keyboard-auth.sh",
++    filename: "uke-keyboard-auth.sh",
++    vendor: true,
++}
++
++sh_binary {
++    name: "uke-keyboard-capslock",
++    src: "uke-keyboard-capslock.sh",
++    filename: "uke-keyboard-capslock.sh",
++    licenses: ["//device/xiaomi/sm8635-common/midevauth:uke_keyboard_mit_license"],
++    vendor: true,
++}
++
+ sh_binary {
+     name: "init.pen.events.sh",
+     src: "init.pen.events.sh",
+     vendor: true,
+ }
++
++prebuilt_etc {
++    name: "init.uke.keyboard.backlight.rc",
++    src: "init.uke.keyboard.backlight.rc",
++    sub_dir: "init",
++    vendor: true,
++}
++
++sh_binary {
++    name: "uke-keyboard-backlight",
++    src: "uke-keyboard-backlight.sh",
++    filename: "uke-keyboard-backlight.sh",
++    licenses: ["//device/xiaomi/sm8635-common/midevauth:uke_keyboard_mit_license"],
++    vendor: true,
++}
+diff --git a/proprietary-files.txt b/proprietary-files.txt
+index d1c4185..5db171c 100644
+--- a/proprietary-files.txt
++++ b/proprietary-files.txt
+@@ -1,47 +1,47 @@
+ ## All proprietary files from this list, unless pinned and noted otherwise,
+-## are from Xiaomi Pad 7 Pro (OS3.0.304.0.WOYMIXM).
++## are from Xiaomi Pad 7 (OS4.0.4.0.XOZCNXM).
+ 
+ # ACDBs
+-vendor/etc/acdbdata/cliffs_mtp/MTP_cliffs_acdb_cal.acdb
+-vendor/etc/acdbdata/cliffs_mtp/MTP_cliffs_workspaceFileXml.qwsp
+-vendor/etc/acdbdata/cliffs_mtp_wcd9395_cliffs7/MTP_cliffs7_wcd9395_acdb_cal.acdb
+-vendor/etc/acdbdata/cliffs_mtp_wcd9395_cliffs7/MTP_cliffs7_wcd9395_workspaceFileXml.qwsp
+-vendor/etc/acdbdata/cliffs_mtp_wsa883x_cliffs7/MTP_cliffs7_acdb_cal.acdb
+-vendor/etc/acdbdata/cliffs_mtp_wsa883x_cliffs7/MTP_cliffs7_workspaceFileXml.qwsp
++vendor/etc/acdbdata/cliffs_mtp/MTP_cliffs_acdb_cal.acdb|d126ea87e98ed95d216186700e7613cb2eb41d50
++vendor/etc/acdbdata/cliffs_mtp/MTP_cliffs_workspaceFileXml.qwsp|608e1a23ca028a2eddd54cc4df9e9816c179dab0
++vendor/etc/acdbdata/cliffs_mtp_wcd9395_cliffs7/MTP_cliffs7_wcd9395_acdb_cal.acdb|4c8f45e5c96928aa55fc708c0a0ef1f07cd3553a
++vendor/etc/acdbdata/cliffs_mtp_wcd9395_cliffs7/MTP_cliffs7_wcd9395_workspaceFileXml.qwsp|9053d11c98918c371978257493d656e3479eb5fd
++vendor/etc/acdbdata/cliffs_mtp_wsa883x_cliffs7/MTP_cliffs7_acdb_cal.acdb|4c8f45e5c96928aa55fc708c0a0ef1f07cd3553a
++vendor/etc/acdbdata/cliffs_mtp_wsa883x_cliffs7/MTP_cliffs7_workspaceFileXml.qwsp|9053d11c98918c371978257493d656e3479eb5fd
+ vendor/etc/acdbdata/ffv_models/ffv__5.0.1_0.1__3.0.0_0.0__eai_2.10_enpu3.pmd
+ vendor/etc/acdbdata/ffv_models/ffv__5.0.1_0.1__eai_2.10_enpu3.pmd
+ vendor/etc/acdbdata/ffv_models/ffv__6.2.5_0.1__eai_3.4__enpu_v4.pmd
+ vendor/etc/acdbdata/ffv_models/ffv__7.0.1_0.1__eai_3.4_enpu_v4.pmd
+ vendor/etc/acdbdata/nn_ns_models/fai__11.0.1.0_1.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.0__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.0.0_0.1__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.7_enpu3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.0.0_0.1__3.0.0_0.0__eai_1.36_enpu2.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.3.0_0.1__3.0.0_0.0__eai_1.10.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.3.0_0.1__3.0.0_0.0__eai_1.36_enpu2_comp.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.6.3_0.0__3.0.0_0.0__3.1.1.0_0.0__3.2.0_0.0__eai_2.7_enpu_v3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.6.3_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.6.5_0.0__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.10_enpuv3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.20_0.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.20_0.0__3.0.0_0.0__eai_1.36_enpu2.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.20_0.0__3.0.0_0.0__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.2_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.2_0.0__3.0.0_0.0__eai_1.36_enpu2.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.5_0.0__3.0.0_0.0__3.1.1.0_0.0__3.2.0_0.0__eai_2.7_enpu_v3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.5_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.6_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.7_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.8_0.0__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.10_enpuv3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.7.8_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.9.0_1.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.9.2_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__2.9.2_1.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.0__eai_3.4_enpuv4.pmd
++vendor/etc/acdbdata/nn_ns_models/fai__2.0.0_0.1__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.7_enpu3.pmd|76c405fdf3dea3c264225a2c27a1eeef2eec5466
++vendor/etc/acdbdata/nn_ns_models/fai__2.0.0_0.1__3.0.0_0.0__eai_1.36_enpu2.pmd|b51c1d6f36a45604bfd6de452c1f330182493ee9
++vendor/etc/acdbdata/nn_ns_models/fai__2.3.0_0.1__3.0.0_0.0__eai_1.10.pmd|4160e57be26f1ca99b857276be74c40294a26665
++vendor/etc/acdbdata/nn_ns_models/fai__2.3.0_0.1__3.0.0_0.0__eai_1.36_enpu2_comp.pmd|7aace2629ef623922c3387e2ce014b3bc608195d
++vendor/etc/acdbdata/nn_ns_models/fai__2.6.3_0.0__3.0.0_0.0__3.1.1.0_0.0__3.2.0_0.0__eai_2.7_enpu_v3.pmd|3a62be0690d02f7d0906ed00d01dfde994dd1ca9
++vendor/etc/acdbdata/nn_ns_models/fai__2.6.3_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd|a6c4d6ac20f88de1adae0c3675bc109fe4ddbfdf
++vendor/etc/acdbdata/nn_ns_models/fai__2.6.5_0.0__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.10_enpuv3.pmd|1f8d20f966c7f4f76475fad074758c01b918d98a
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.20_0.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|35602e8d31b8aebfa5f3816e2093ffb548c665f4
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.20_0.0__3.0.0_0.0__eai_1.36_enpu2.pmd|51e02c05d2b183f2291cf5a82f440491627f267e
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.20_0.0__3.0.0_0.0__eai_3.4_enpuv4.pmd|366d5411af0e42e74d76f77a28063ce075dc9884
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.2_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|3cbf1565d9a6d3b37e033c3bda54f0aaac6bb75b
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.2_0.0__3.0.0_0.0__eai_1.36_enpu2.pmd|118ebd81bdddce6e98189dafe36ffab04e6610bd
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.5_0.0__3.0.0_0.0__3.1.1.0_0.0__3.2.0_0.0__eai_2.7_enpu_v3.pmd|28ed6a2327984ca443071bf77c064f23d22f40d9
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.5_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd|1faa990e35b206413dc856f5a6fd5b3c7d57296d
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.6_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|c71785eaf2e301b8b72c37bc28a9251a6b95d9bb
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.7_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|dc44ceb51df24f9d25e4fb9be62117dbcfe38460
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.8_0.0__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.10_enpuv3.pmd|75479fbec37ff3ed9c1f91be1b1ee551f061dc71
++vendor/etc/acdbdata/nn_ns_models/fai__2.7.8_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd|6ad14f63e60cdd9689e8eb8ed6bcfaae53c913ea
++vendor/etc/acdbdata/nn_ns_models/fai__2.9.0_1.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|d985a1e9261651f92324491772abf32d9e0d7fd3
++vendor/etc/acdbdata/nn_ns_models/fai__2.9.2_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|4e14a1596fe8179955e2393c16d231db92839b13
++vendor/etc/acdbdata/nn_ns_models/fai__2.9.2_1.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.0__eai_3.4_enpuv4.pmd|ffbcbe0a65742d0552ca08ae28aedfbda1726028
+ vendor/etc/acdbdata/nn_ns_models/fai__4.6.3_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+ vendor/etc/acdbdata/nn_ns_models/fai__4.8.14_1.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+ vendor/etc/acdbdata/nn_ns_models/fai__4.8.14_1.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__11.0.1.4_1.0__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__4.8.2_0.0__3.0.0_0.0__3.1.1.0_0.0__3.2.0_0.0__eai_2.7_enpu_v3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__4.8.3_0.0__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.10_enpuv3.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__4.8.4_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__4.8.4_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
+-vendor/etc/acdbdata/nn_ns_models/fai__8.0.2_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd
++vendor/etc/acdbdata/nn_ns_models/fai__4.8.2_0.0__3.0.0_0.0__3.1.1.0_0.0__3.2.0_0.0__eai_2.7_enpu_v3.pmd|af90ffbbacd6c1ed8549d0ffe67a176fda3da9c2
++vendor/etc/acdbdata/nn_ns_models/fai__4.8.3_0.0__3.0.0_0.0__3.1.0_0.0__3.2.0_0.0__eai_2.10_enpuv3.pmd|b735137a60563906d256ffaa45cfb76cf44d0886
++vendor/etc/acdbdata/nn_ns_models/fai__4.8.4_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.0_enpuv4.pmd|0d9add1439a795499b761a8206ff47332c56357e
++vendor/etc/acdbdata/nn_ns_models/fai__4.8.4_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|37b804bf6ce8093d34d971b07fd186f39990bc6f
++vendor/etc/acdbdata/nn_ns_models/fai__8.0.2_0.0__3.0.0_0.0__3.1.1_0.0__3.2.0_0.1__eai_3.4_enpuv4.pmd|40be95503df546fdbde3fd84c55e1b244c34b9e8
+ vendor/etc/acdbdata/nn_vad_models/fai__3.0.0_0.0__eai_1.36_enpu2.pmd
+ vendor/etc/acdbdata/nn_vad_models/fai__3.0.0_0.0__eai_2.10_enpuv3.pmd
+ vendor/etc/acdbdata/nn_vad_models/fai__3.0.0_0.0__eai_3.4_enpuv4.pmd
+@@ -277,7 +277,7 @@ odm/lib64/libarcsoft_super_night_raw.so
+ odm/lib64/libarcsoft_turbo_hdr_detection.so
+ odm/lib64/libarcsoft_turbo_sr_detection.so
+ odm/lib64/libcamera_scene.so
+-odm/lib64/libdlrmsc.so
++odm/lib64/libdlrmsc.so|2f9fb8ad1c97d0dcd0c72ed68740956338ff4667
+ odm/lib64/libellv.so
+ odm/lib64/libhandgesture.arcsoft.so
+ odm/lib64/liblocalFlickerDet.so
+@@ -292,8 +292,8 @@ odm/lib64/libmialgo_video_seg_depth.so
+ odm/lib64/libmiocr.so
+ odm/lib64/libmiphone_capture_bokeh.so
+ odm/lib64/libportrait_repair_qnn.so
+-odm/lib64/libremosaic_wrapper.so
+-odm/lib64/libremosaiclib.so
++odm/lib64/libremosaic_wrapper.so|4f3cb082978d3f1fb4775af2f29813ce60d3135d
++odm/lib64/libremosaiclib.so|0c4165b501e529f3e38d1cd27218ec5fb15e657d
+ odm/lib64/librfs_warp.so
+ odm/lib64/libsupermoon.so
+ odm/lib64/libwa_widelens_undistort.so
+@@ -782,7 +782,6 @@ vendor/lib64/vendor.qti.hardware.qdutils_disp@1.0.so
+ vendor/lib64/vendor.xiaomi.hardware.display.mihwcextension-V1-ndk.so
+ 
+ # Display (SDM)
+-vendor/bin/init.qti.graphics.sh
+ vendor/etc/display/DPU1010.xml
+ vendor/etc/display/DPU1020.xml
+ vendor/etc/display/DPU10__.xml
+@@ -790,7 +789,6 @@ vendor/etc/display/DPU870.xml
+ vendor/etc/display/DPU9__.xml
+ vendor/etc/display/advanced_sf_offsets.xml
+ vendor/etc/display/thermallevel_to_fps.xml
+-vendor/etc/init/init.qti.graphics.rc
+ vendor/etc/clstc_config_library.xml
+ vendor/lib64/libclstc_algorithm_adapter.so
+ vendor/lib64/libclstc_gcp_adapter.so
+@@ -864,13 +862,10 @@ vendor/lib64/vendor.dolby_3_12.hardware.dms@2.0.so
+ 
+ # DPM
+ system_ext/bin/dpmd
+-system_ext/bin/tcmd
+ system_ext/etc/dpm/dpm.conf
+ system_ext/etc/init/dpmd.rc
+-system_ext/etc/init/tcmd.rc
+ system_ext/etc/permissions/com.qti.dpmframework.xml
+ system_ext/etc/permissions/dpmapi.xml
+-system_ext/etc/seccomp_policy/tcmd.policy
+ system_ext/framework/com.qti.dpmframework.jar
+ system_ext/framework/dpmapi.jar
+ system_ext/lib64/com.qualcomm.qti.dpm.api@1.0.so
+@@ -880,7 +875,6 @@ system_ext/lib64/libdpmframework.so
+ system_ext/lib64/libdpmtcm.so
+ system_ext/lib64/vendor.qti.hardware.dpmaidlservice-V1-ndk.so
+ system_ext/lib64/vendor.qti.hardware.dpmservice@1.0.so
+-system_ext/priv-app/dpmserviceapp/dpmserviceapp.apk
+ vendor/bin/dpmQmiMgr
+ vendor/bin/vendor.dpmd
+ vendor/etc/dpm_vndr/vendor.dpm.conf
+@@ -1303,9 +1297,7 @@ vendor/bin/hw/vendor.qti.hardware.iop@2.0-service
+ vendor/bin/hw/vendor.qti.hardware.perf2-hal-service
+ vendor/bin/hw/vendor.qti.memory.pasrmanager-service
+ vendor/bin/poweropt-service
+-vendor/bin/qsap_qapeservice
+ vendor/etc/init/poweropt-service.rc
+-vendor/etc/init/vendor.qsap.qapeservice.rc
+ vendor/etc/init/vendor.qti.hardware.iop@2.0-service.rc
+ vendor/etc/init/vendor.qti.hardware.perf2-hal-service.rc
+ vendor/etc/init/vendor.qti.memory.pasrmanager-service.rc
+@@ -1348,7 +1340,6 @@ vendor/etc/pwr/PowerFeatureConfig.xml
+ vendor/etc/pwr/StandbyFeature.xml
+ vendor/etc/pwr/VendorScenarioPowerOptFeature.xml
+ vendor/etc/pwr/VideoPowerOptFeature.xml
+-vendor/etc/seccomp_policy/qsap_qapeservice.policy
+ vendor/etc/vintf/manifest/vendor.qti.hardware.perf2.xml
+ vendor/etc/vintf/manifest/vendor.qti.hardware.power.powermodule.xml
+ vendor/etc/vintf/manifest/vendor.qti.memory.pasrmanager-service.xml
+@@ -1452,12 +1443,6 @@ vendor/bin/init.qti.qcv.sh
+ vendor/etc/init/init.qti.qcv.rc
+ 
+ # QESDK
+-vendor/bin/qesdk-manager
+-vendor/etc/init/qesdk-manager.rc
+-vendor/etc/init/qesdk-secmanager.rc
+-vendor/etc/seccomp_policy/qesdk.policy
+-vendor/etc/seccomp_policy/qesdksec.policy
+-vendor/etc/vintf/manifest/qesdk-manager.xml
+ vendor/lib64/libqesdk2_0.so
+ vendor/lib64/libqesdk_manager.so
+ vendor/lib64/libqesdoem_query_sys.so
+@@ -1766,7 +1751,7 @@ odm/firmware/vpu33_4v_unsigned.mbn
+ 
+ # Widevine DRM
+ odm/lib64/libwvkeybox.so
+-vendor/apex/com.google.android.widevine.nonupdatable.apex
++vendor/apex/com.google.android.widevine.lazy.apex
+ vendor/etc/vintf/manifest/android.hardware.drm-service.xml
+ vendor/lib64/liboemcrypto.so
+ 
+@@ -1789,7 +1774,6 @@ system_ext/etc/permissions/wfd-system-ext-privapp-permissions-qti.xml
+ system_ext/etc/seccomp_policy/wfdservice64.policy
+ system_ext/etc/wfdconfigsink.xml
+ system_ext/lib64/libmmosal.so
+-system_ext/lib64/libmmparser_lite.so
+ system_ext/lib64/libmmrtpdecoder.so
+ system_ext/lib64/libmmrtpencoder.so
+ system_ext/lib64/libwfdavenhancements.so
+@@ -1810,7 +1794,7 @@ system_ext/lib64/libwfduibcsinkinterface.so
+ system_ext/lib64/libwfduibcsrc.so
+ system_ext/lib64/libwfduibcsrcinterface.so
+ system_ext/lib64/vendor.qti.hardware.wifidisplaysession@1.0.so
+-system_ext/lib64/vendor.qti.hardware.wifidisplaysession_aidl-V1-ndk.so
++system_ext/lib64/vendor.qti.hardware.wifidisplaysession_aidl-V2-ndk.so
+ system_ext/priv-app/WfdService/WfdService.apk
+ vendor/bin/wfdhdcphalservice
+ vendor/bin/wfdvndservice
+@@ -1858,3 +1842,13 @@ vendor/lib64/libmisight.so
+ vendor/lib64/libmisops.so
+ vendor/lib64/libmispowerop.so
+ vendor/lib64/libmisr.so
++
++# MiDevAuth
++odm/bin/midevauthd
++odm/etc/init/vendor.xiaomi.hardware.aidl.midevauth@1.0-service.rc
++odm/etc/vintf/manifest/manifest_vendor.xiaomi.hardware.aidl.midevauth.xml
++odm/lib64/libmidevauth.so
++odm/lib64/vendor.xiaomi.hardware.aidl.midevauth-V1-ndk_platform.so
++
++# HyperOS 4 additions
++system_ext/lib64/libwfdparserlite.so
+diff --git a/sepolicy/private/compat/202504/202504.ignore.cil b/sepolicy/private/compat/202504/202504.ignore.cil
+index 2e9dd3a..bbf99a6 100644
+--- a/sepolicy/private/compat/202504/202504.ignore.cil
++++ b/sepolicy/private/compat/202504/202504.ignore.cil
+@@ -5,4 +5,7 @@
+ (typeattribute new_objects)
+ (typeattributeset new_objects
+   ( new_objects
+-    system_pen_prop))
++    hal_touchfeature_xiaomi_default
++    hal_touchfeature_xiaomi_service
++    system_pen_prop
++    system_uke_keyboard_backlight_prop))
+diff --git a/sepolicy/private/pen_app.te b/sepolicy/private/pen_app.te
+index 8147427..fc1d479 100644
+--- a/sepolicy/private/pen_app.te
++++ b/sepolicy/private/pen_app.te
+@@ -2,9 +2,17 @@ type pen_app, domain, coredomain;
+ 
+ app_domain(pen_app)
+ bluetooth_domain(pen_app)
++hal_client_domain(pen_app, hal_touchfeature_xiaomi)
++binder_call(pen_app, hal_touchfeature_xiaomi_default)
+ 
+ allow pen_app self:netlink_kobject_uevent_socket { create read setopt bind };
+ 
+ allow pen_app app_api_service:service_manager find;
++allow pen_app hal_touchfeature_xiaomi_service:service_manager find;
++allow pen_app input_service:service_manager find;
++
++allow pen_app hidraw_device:chr_file r_file_perms;
++allow pen_app sysfs:dir r_dir_perms;
++allow pen_app sysfs:lnk_file read;
+ 
+ set_prop(pen_app, system_pen_prop)
+diff --git a/sepolicy/private/property_contexts b/sepolicy/private/property_contexts
+index b85d622..63fd5f9 100644
+--- a/sepolicy/private/property_contexts
++++ b/sepolicy/private/property_contexts
+@@ -15,3 +15,7 @@ persist.sys.multi_display_type    u:object_r:exported_system_prop:s0
+ 
+ # Pen
+ persist.pen.events.disabled    u:object_r:system_pen_prop:s0
++
++# Focus Keyboard backlight controls (only 0/20/60 accepted by the worker).
++persist.sys.uke.keyboard_backlight       u:object_r:system_uke_keyboard_backlight_prop:s0 exact int
++sys.uke.keyboard_backlight_awake         u:object_r:system_uke_keyboard_backlight_prop:s0 exact bool
+diff --git a/sepolicy/private/seapp_contexts b/sepolicy/private/seapp_contexts
+index e4929e6..6f49ee7 100644
+--- a/sepolicy/private/seapp_contexts
++++ b/sepolicy/private/seapp_contexts
+@@ -1 +1,2 @@
+ user=_app isPrivApp=true seinfo=platform name=org.lineageos.pen domain=pen_app type=app_data_file levelFrom=user
++user=_app isPrivApp=true seinfo=platform name=org.lineageos.uke.keyboardbacklight domain=uke_keyboard_backlight_app type=app_data_file levelFrom=user
+diff --git a/sepolicy/public/property.te b/sepolicy/public/property.te
+index 92bbb5d..588ae9a 100644
+--- a/sepolicy/public/property.te
++++ b/sepolicy/public/property.te
+@@ -1,2 +1,5 @@
+ # Pen
+ system_public_prop(system_pen_prop)
++
++# Settings writes; the isolated vendor backlight worker only reads.
++system_public_prop(system_uke_keyboard_backlight_prop)
+diff --git a/sepolicy/vendor/attributes b/sepolicy/vendor/attributes
+index 45b9384..9cfc38e 100644
+--- a/sepolicy/vendor/attributes
++++ b/sepolicy/vendor/attributes
+@@ -10,8 +10,8 @@ hal_attribute(aidl_dms)
+ # Mediagather
+ hal_attribute(mediaeventgatherservice)
+ 
++# MiDevAuth
++hal_attribute(midevauth)
++
+ # Sensors
+ vendor_hal_attribute(citsensorservice_xiaomi)
+-
+-# Touchfeature
+-hal_attribute(touchfeature_xiaomi)
+diff --git a/sepolicy/vendor/file.te b/sepolicy/vendor/file.te
+index 9aec29f..ad9757c 100644
+--- a/sepolicy/vendor/file.te
++++ b/sepolicy/vendor/file.te
+@@ -1,4 +1,5 @@
+ type camera_persist_file, file_type, mlstrustedobject, vendor_persist_type;
++type nano_device, dev_type;
+ type proc_tp_file, fs_type, proc_type;
+ type proc_tp_lockdown, fs_type, proc_type;
+ type sysfs_keyboard_status, fs_type, sysfs_type;
+@@ -8,6 +9,9 @@ type sys_thermal_flash_state, fs_type, sysfs_type;
+ type sys_thermal_torch_real_level, fs_type, sysfs_type;
+ type sys_thermal_wifi_limit, fs_type, sysfs_type;
+ type thermal_data_file, data_file_type, file_type;
++type uke_keyboard_data_file, data_file_type, file_type;
++type uke_keyboard_led_data_file, data_file_type, file_type;
++type uke_keyboard_backlight_data_file, data_file_type, file_type;
+ type vendor_proc_perflock_records, fs_type, proc_type;
+ type vendor_sysfs_displayfeature, fs_type, sysfs_type;
+ type vendor_sysfs_qcom_battery, fs_type, sysfs_type;
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index c3f88aa..6710c2c 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -39,6 +39,17 @@
+ # Mediagather
+ /odm/bin/hw/vendor.xiaomi.hardware.mediaeventgatherservice-service    u:object_r:hal_mediaeventgatherservice_default_exec:s0
+ 
++# MiDevAuth
++/(odm|vendor/odm)/bin/midevauthd            u:object_r:hal_midevauth_default_exec:s0
++/data/vendor/uke_keyboard(/.*)?              u:object_r:uke_keyboard_data_file:s0
++/data/vendor/uke_keyboard/capslock(/.*)?     u:object_r:uke_keyboard_led_data_file:s0
++/data/vendor/uke_keyboard/backlight(/.*)?    u:object_r:uke_keyboard_backlight_data_file:s0
++/dev/nanodev0                                u:object_r:nano_device:s0
++/vendor/bin/uke-keyboard-auth\.sh             u:object_r:vendor_uke_keyboard_exec:s0
++/vendor/bin/uke-midevauth-tokenhelper        u:object_r:vendor_uke_keyboard_exec:s0
++/vendor/bin/uke-keyboard-capslock\.sh        u:object_r:vendor_uke_keyboard_led_exec:s0
++/vendor/bin/uke-keyboard-backlight\.sh       u:object_r:vendor_uke_keyboard_backlight_exec:s0
++
+ # Pen
+ /vendor/bin/xiaomi-pen               u:object_r:xiaomi_pen_exec:s0
+ /vendor/bin/init.pen.events.sh       u:object_r:vendor_pen_events_exec:s0
+diff --git a/sepolicy/vendor/hal_touchfeature_xiaomi.te b/sepolicy/vendor/hal_touchfeature_xiaomi.te
+index ff42696..064dcb7 100644
+--- a/sepolicy/vendor/hal_touchfeature_xiaomi.te
++++ b/sepolicy/vendor/hal_touchfeature_xiaomi.te
+@@ -1,4 +1,3 @@
+-type hal_touchfeature_xiaomi_default, domain;
+ binder_use(hal_touchfeature_xiaomi)
+ 
+ type hal_touchfeature_xiaomi_default_exec, file_type, exec_type, vendor_file_type;
+diff --git a/sepolicy/vendor/service.te b/sepolicy/vendor/service.te
+index f92affa..1ad63a0 100644
+--- a/sepolicy/vendor/service.te
++++ b/sepolicy/vendor/service.te
+@@ -18,8 +18,8 @@ type hal_hypsys_service, hal_service_type, service_manager_type;
+ # Mediagather
+ type hal_mediaeventgatherservice_service, hal_service_type, service_manager_type;
+ 
++# MiDevAuth
++type hal_midevauth_service, protected_service, service_manager_type, hal_service_type;
++
+ # Sensors
+ type vendor_hal_citsensorservice_xiaomi_service, protected_service, service_manager_type, hal_service_type;
+-
+-# Touchfeature
+-type hal_touchfeature_xiaomi_service, protected_service, service_manager_type, hal_service_type;
+diff --git a/sepolicy/vendor/service_contexts b/sepolicy/vendor/service_contexts
+index 1ab2575..e3a7890 100644
+--- a/sepolicy/vendor/service_contexts
++++ b/sepolicy/vendor/service_contexts
+@@ -19,6 +19,9 @@ xiaomi.system.hypsys.common.IHypSysSsiIntl/default    u:object_r:hal_hypsys_serv
+ # Mediagather
+ vendor.xiaomi.hardware.mediaeventgatherservice.IMediaGather/default    u:object_r:hal_mediaeventgatherservice_service:s0
+ 
++# MiDevAuth
++vendor.xiaomi.hardware.aidl.midevauth.IMidevauthService/default    u:object_r:hal_midevauth_service:s0
++
+ # Sensors
+ vendor.xiaomi.sensor.citsensorservice.ICitSensorService/default    u:object_r:vendor_hal_citsensorservice_xiaomi_service:s0
+ 
+diff --git a/vendor.prop b/vendor.prop
+index fb01481..fec7a4f 100644
+--- a/vendor.prop
++++ b/vendor.prop
+@@ -146,6 +146,8 @@ persist.backup.ntpServer=0.pool.ntp.org
+ debug.mdpcomp.logs=0
+ graphics.gpu.profiler.support=true
+ ro.gfx.driver.1=com.qualcomm.qti.gpudrivers.pineapple.api34
++ro.hardware.egl=adreno
++ro.hardware.vulkan=adreno
+ ro.opengles.version=196610
+ vendor.gralloc.disable_ubwc=0
+ vendor.gralloc.enable_logs=0

@@ -1,0 +1,22 @@
+type vendor_uke_keyboard_led, domain;
+type vendor_uke_keyboard_led_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(vendor_uke_keyboard_led)
+
+# Observe input without injecting events. Send Caps frames, never read MiAuth.
+allow vendor_uke_keyboard_led input_device:dir r_dir_perms;
+allow vendor_uke_keyboard_led input_device:chr_file r_file_perms;
+allow vendor_uke_keyboard_led nano_device:chr_file w_file_perms;
+# The worker's [ -e "$DEV" ] guard calls stat(2), even for a write-only device.
+allow vendor_uke_keyboard_led nano_device:chr_file getattr;
+
+# Class links and the underlying input-LED brightness are read-only.
+r_dir_file(vendor_uke_keyboard_led, { sysfs sysfs_leds })
+
+# Keep LED state/logs separate from MiAuth UID/challenge/token state.
+allow vendor_uke_keyboard_led uke_keyboard_data_file:dir search;
+allow vendor_uke_keyboard_led uke_keyboard_led_data_file:dir create_dir_perms;
+allow vendor_uke_keyboard_led uke_keyboard_led_data_file:{ file fifo_file } create_file_perms;
+
+allow vendor_uke_keyboard_led vendor_shell_exec:file rx_file_perms;
+allow vendor_uke_keyboard_led vendor_toolbox_exec:file rx_file_perms;

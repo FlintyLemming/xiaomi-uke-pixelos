@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+android_app {
+    name: "UkeImeAuto",
+    srcs: ["src/**/*.java"],
+    platform_apis: true,
+    certificate: "platform",
+    privileged: true,
+    optimize: {
+        enabled: false,
+    },
+}

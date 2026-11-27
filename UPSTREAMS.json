@@ -1,0 +1,132 @@
+{
+  "device": "uke",
+  "device_name": "Xiaomi Pad 7",
+  "rom": "PixelOS",
+  "rom_branch": "seventeen",
+  "android": 17,
+  "build_id": "CP2A.260605.016",
+  "pixelos_manifest": {
+    "url": "https://github.com/PixelOS-AOSP/android_manifest",
+    "branch": "seventeen",
+    "tested_commit": "29f6010bcd2bd4742502ea7ccee763c64f02a3c1"
+  },
+  "stock_firmware_base": {
+    "version": "OS4.0.4.0.XOZCNXM",
+    "android": 17,
+    "build_id": "CP2A.260605.016",
+    "vendor_security_patch": "2026-10-01",
+    "boot_security_patch": "2026-10-01",
+    "gki_release": "6.1.157-android14-11-g14047afecd8b-ab16012876",
+    "binaries_bundled": false
+  },
+  "patches": [
+    {
+      "path": "frameworks/av",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_frameworks_av",
+      "base_commit": "57b659c1e1af1c025b2e63e2cdd7e18d2037e705",
+      "patch": "patches/platform/frameworks__av.patch",
+      "description": "Preserve Android 14 GRF vendor ABI (sizeof(ComponentStore) == 0x108) in libcodec2_hidl@1.{0,1,2} to fix 24-byte heap overflow / CFI crash in prebuilt vendor C2 HAL services (media.hwcodec, dolbycodec2)."
+    },
+    {
+      "path": "frameworks/base",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_frameworks_base",
+      "base_commit": "f376ff5c61fa9d137d8afa304e89c2d715497bf5",
+      "patch": "patches/platform/frameworks__base.patch",
+      "description": "Add config_enableDesktopFirstOnDefaultDisplay resource for touch-first internal-display desktop mode policy."
+    },
+    {
+      "path": "hardware/qcom-caf/thermal",
+      "category": "platform",
+      "upstream": "https://github.com/LineageOS/android_hardware_qcom_thermal",
+      "base_commit": "e2ff2bbb4a90503f88d2caa103fb6ed483601043",
+      "patch": "patches/platform/hardware__qcom-caf__thermal.patch",
+      "description": "Add CliffsP (642) and Cliffs7P (643) SoC IDs to QCOM thermal HAL config."
+    },
+    {
+      "path": "bionic",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_bionic",
+      "base_commit": "5d705964bdc742639dd256871119209f1c65d688",
+      "patch": "patches/platform/bionic.patch",
+      "description": "Expose bionic_clean_header filegroup for sandboxed kernel header cleaning."
+    },
+    {
+      "path": "build/soong",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_build_soong",
+      "base_commit": "aab938fb55b676d1f35408f5c3fd419384e05cdd",
+      "patch": "patches/platform/build__soong.patch",
+      "description": "Handle absolute out-dir paths and forward SOONG_GOGC / SOONG_GOMEMLIMIT to Soong primary builder."
+    },
+    {
+      "path": "prebuilts/clang/host/linux-x86",
+      "category": "platform",
+      "upstream": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86",
+      "base_commit": "29182889399818f97baa65ea238c80e8117981eb",
+      "patch": "patches/platform/prebuilts__clang__host__linux-x86.patch",
+      "description": "Expose lineage_clean_headers_py_clang filegroup for sandboxed kernel header cleaning."
+    },
+    {
+      "path": "vendor/lineage",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_vendor_lineage",
+      "base_commit": "2904d731d438cf6aa12f9ee39670ad0d0907c96a",
+      "patch": "patches/platform/vendor__lineage.patch",
+      "description": "Declare sandbox tool_files and header inputs for clean_headers.sh in lineage_generator."
+    },
+    {
+      "path": "device/xiaomi/uke",
+      "category": "device",
+      "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke",
+      "base_commit": "f00e869c183191a35462e61aefda7f6867b37efe",
+      "patch": "patches/device/device__xiaomi__uke.patch",
+      "description": "PixelOS custom_uke product wiring, PixelLauncherResUke Dock animation fix, default auto-rotate, OS4.0.4.0 proprietary lists, system_dlkm install fix, and keyboard/IME/QS tile packages."
+    },
+    {
+      "path": "device/xiaomi/sm8635-common",
+      "category": "device",
+      "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_sm8635-common",
+      "base_commit": "8bd8e52a0245178256b70d5f8f093a0620ca8ce7",
+      "patch": "patches/device/device__xiaomi__sm8635-common.patch",
+      "description": "Static EGL/Vulkan Adreno vendor props for OS4, 10.5 GiB super partition & 2026-10-01 SPL, OS4 blob/fixup updates (Widevine lazy, WFD V2, libwfdparserlite, MiDevAuth), speaker/BT A2DP deep_buffer removal, and keyboard SELinux/VINTF."
+    },
+    {
+      "path": "device/xiaomi/uke-kernel",
+      "category": "device",
+      "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke-kernel",
+      "base_commit": "0d2b9c42b8e1873e6c7b61326b35c94c991ab713",
+      "patch": "patches/device/device__xiaomi__uke-kernel.patch",
+      "description": "Use local prebuilt extract_dtb and fdtget in extract-files.sh instead of downloading scripts from GitHub."
+    }
+  ],
+  "unmodified_local_manifest_repos": [
+    {
+      "path": "hardware/xiaomi",
+      "upstream": "https://github.com/PixelOS-AOSP/android_hardware_xiaomi",
+      "tested_commit": "68f7d68d1cddf804f0244edfa001f0e7fa7b4998"
+    },
+    {
+      "path": "vendor/xiaomi/sm8635-common",
+      "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_vendor_xiaomi_sm8635-common",
+      "tested_commit": "d4bf71b32fc8e82fbe6ee2dcbbdd4272f1036154",
+      "note": "Updated locally by running device/xiaomi/uke/extract-files.py against stock OS4.0.4.0.XOZCNXM OTA."
+    },
+    {
+      "path": "vendor/xiaomi/uke",
+      "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_vendor_xiaomi_uke",
+      "tested_commit": "6a411afd5b39f7a61a44cc64f0f16d1fdf3fdb95",
+      "note": "Updated locally by running device/xiaomi/uke/extract-files.py against stock OS4.0.4.0.XOZCNXM OTA."
+    }
+  ],
+  "credits": {
+    "lineageos_uke_delta": "uke-lineage24-stock304-local-sources-20261114 (LineageOS 24.0 community hardware fixes for Xiaomi Pad 7)",
+    "xiaomi_keyboard_fix": {
+      "url": "https://github.com/JohnnyFFM/xiaomi-keyboard-fix",
+      "tag": "v3.1.1",
+      "commit": "92e0689bef7ce948877e12e0188d22963133d4cf",
+      "license": "MIT"
+    }
+  }
+}

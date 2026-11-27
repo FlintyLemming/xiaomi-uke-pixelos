@@ -1,0 +1,15 @@
+Xiaomi Pad 7 (uke) device configuration
+
+Copyright 2025-2026 The LineageOS Project and contributors.
+
+This repository contains work derived from Android Open Source Project,
+LineageOS, other Android community projects, and device-specific contributions.
+Copyright, SPDX, license, and attribution notices in individual files remain in
+force and must be preserved.
+
+The Apache License 2.0 in LICENSE applies only where the file header or the
+provenance of the contribution permits it. Third-party files remain subject to
+their respective notices and licenses.
+
+No Xiaomi proprietary blob, stock image, firmware image, kernel prebuilt, DTB,
+DTBO, or DLKM module is licensed or distributed by this repository.

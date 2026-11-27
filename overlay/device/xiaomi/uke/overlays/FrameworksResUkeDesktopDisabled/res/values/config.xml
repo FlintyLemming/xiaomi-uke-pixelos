@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <bool name="config_canInternalDisplayHostDesktops">false</bool>
+</resources>

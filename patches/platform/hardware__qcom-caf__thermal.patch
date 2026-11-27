@@ -1,0 +1,13 @@
+diff --git a/thermalConfig.cpp b/thermalConfig.cpp
+index ecf547c..7efbf35 100644
+--- a/thermalConfig.cpp
++++ b/thermalConfig.cpp
+@@ -4703,6 +4703,8 @@ namespace thermal {
+ 		{721, kera_common}, //Eliza-Paloma
+ 		{731, kera_common}, //Eliza IOT
+ 		{732, kera_common}, //Eliza IOT
++		{642, cliffs_common}, //cliffsp
++		{643, cliffs_common}, //cliffs7p
+ 		{632, cliffs_common}, //cliffs
+ 		{614, cliffs_common}, //cliffs7
+ 		{623, sensor_cfg_pitti}, // Kalpeni

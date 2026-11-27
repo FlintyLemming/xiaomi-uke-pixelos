@@ -1,0 +1,141 @@
+diff --git a/Android.mk b/Android.mk
+index 54dacec..a58d027 100644
+--- a/Android.mk
++++ b/Android.mk
+@@ -9,18 +9,18 @@ LOCAL_PATH := $(call my-dir)
+ ifeq ($(TARGET_DEVICE),uke)
+ include $(call all-makefiles-under,$(LOCAL_PATH))
+ 
+-include $(CLEAR_VARS)
++_uke_system_dlkm_src := $(KERNEL_PATH)/modules/system
++_uke_system_dlkm_version_dirs := $(wildcard $(_uke_system_dlkm_src)/6.1.*)
+ 
+-PREBUILT_KERNEL_MODULES_SYSTEM_DLKM := $(TARGET_OUT_SYSTEM_DLKM)/lib/modules
+-$(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM):
+-	@mkdir -p $(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM)
+-	@cp -r $(KERNEL_PATH)/modules/system/6.1.* $(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM)
++ifneq ($(words $(_uke_system_dlkm_version_dirs)),1)
++$(error Expected exactly one system_dlkm kernel version directory, found $(_uke_system_dlkm_version_dirs))
++endif
+ 
+-PREBUILT_KERNEL_MODULES_SYSTEM_DLKM_FLATTEN := $(TARGET_OUT_SYSTEM_DLKM)/flatten/lib/modules
+-$(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM_FLATTEN):
+-	@mkdir -p $(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM_FLATTEN)
+-	@cp -r $(KERNEL_PATH)/modules/system/flatten/* $(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM_FLATTEN)
++_uke_system_dlkm_version := $(notdir $(_uke_system_dlkm_version_dirs))
++_uke_system_dlkm_copy_pairs := \
++    $(call find-copy-subdir-files,*,$(_uke_system_dlkm_version_dirs),$(TARGET_OUT_SYSTEM_DLKM)/lib/modules/$(_uke_system_dlkm_version)) \
++    $(call find-copy-subdir-files,*,$(_uke_system_dlkm_src)/flatten,$(TARGET_OUT_SYSTEM_DLKM)/flatten/lib/modules)
+ 
+-ALL_DEFAULT_INSTALLED_MODULES += $(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM) $(PREBUILT_KERNEL_MODULES_SYSTEM_DLKM_FLATTEN)
++ALL_DEFAULT_INSTALLED_MODULES += $(call copy-many-files,$(_uke_system_dlkm_copy_pairs))
+ 
+ endif
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index df916e6..6245391 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -1,8 +1,8 @@
+ #
+-# Copyright (C) 2025 The LineageOS Project
++# Copyright (C) 2025-2026 The LineageOS Project
+ #
+ # SPDX-License-Identifier: Apache-2.0
+ #
+ 
+ PRODUCT_MAKEFILES := \
+-    $(LOCAL_DIR)/lineage_uke.mk
++    $(LOCAL_DIR)/custom_uke.mk
+diff --git a/device.mk b/device.mk
+index 7eab09f..9cb3c30 100644
+--- a/device.mk
++++ b/device.mk
+@@ -8,11 +8,14 @@ DEVICE_PATH := device/xiaomi/uke
+ KERNEL_PATH := $(DEVICE_PATH)-kernel
+ 
+ # Inherit from the common OEM chipset makefile.
++# Omit the additional Pen userspace experiments, not the stock touch drivers.
++UKE_INCLUDE_PEN_SUPPORT := false
+ $(call inherit-product, device/xiaomi/sm8635-common/common.mk)
+ 
+ # Overlays
+ PRODUCT_PACKAGES += \
+     FrameworksResUke \
++    PixelLauncherResUke \
+     SettingsProviderResUke
+ 
+ # Soong namespaces
+@@ -21,3 +24,27 @@ PRODUCT_SOONG_NAMESPACES += \
+ 
+ # Inherit the proprietary files
+ $(call inherit-product, vendor/xiaomi/uke/uke-vendor.mk)
++
++# Xiaomi Pad 7 / uke: device-specific QS tiles
++PRODUCT_PACKAGES += \
++    UkeSoftKeyboardTile
++
++# Native Focus Keyboard backlight controls; independent of MiAuth/Caps Lock.
++PRODUCT_PACKAGES += \
++    UkeKeyboardBacklight \
++    init.uke.keyboard.backlight.rc \
++    uke-keyboard-backlight
++
++# Uke IME auto helper privileged permission allowlist
++PRODUCT_COPY_FILES += \
++    device/xiaomi/uke/permissions/privapp-permissions-org.lineageos.ukeimeauto.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/permissions/privapp-permissions-org.lineageos.ukeimeauto.xml
++
++
++# Generic Bluetooth hardware-keyboard soft keyboard control
++PRODUCT_PACKAGES += \
++    UkeImeAuto
++
++# Xiaomi Pad 7 / uke: desktop mode QS tile & disabled-desktop overlay
++PRODUCT_PACKAGES += \
++    UkeDesktopModeTile \
++    FrameworksResUkeDesktopDisabled
+diff --git a/overlays/SettingsProviderResUke/res/values/defaults.xml b/overlays/SettingsProviderResUke/res/values/defaults.xml
+index 001799b..6f2ac15 100644
+--- a/overlays/SettingsProviderResUke/res/values/defaults.xml
++++ b/overlays/SettingsProviderResUke/res/values/defaults.xml
+@@ -6,4 +6,7 @@
+ <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+     <!-- Default for Settings.Global.DEVICE_NAME $1=MODEL-->
+     <string name="def_device_name_simple">Xiaomi Pad 7</string>
++
++    <!-- Enable auto-rotate by default on tablet -->
++    <bool name="def_accelerometer_rotation">true</bool>
+ </resources>
+diff --git a/proprietary-files.txt b/proprietary-files.txt
+index 957e7db..e8f42c1 100644
+--- a/proprietary-files.txt
++++ b/proprietary-files.txt
+@@ -1,5 +1,5 @@
+ ## All proprietary files from this list, unless pinned and noted otherwise,
+-## are from Xiaomi Pad 7 (OS3.0.304.0.WOZMIXM).
++## are from Xiaomi Pad 7 (OS4.0.4.0.XOZCNXM).
+ 
+ # ACDBs
+ odm/etc/acdbdata/Forte/Forte_acdb_cal.acdb
+@@ -251,11 +251,7 @@ odm/etc/camera/resources/truesight_config_front_video.json
+ odm/etc/camera/resources/truesight_config_rear.json
+ odm/etc/camera/resources/truesight_param.json
+ odm/etc/camera/resources/truesight_param_debug.json
+-odm/etc/camera/xiaomi/watermark/LG1055-Light.ttf
+-odm/etc/camera/xiaomi/watermark/MiSansVF-Simple-Bold.ttf
+ odm/etc/camera/xiaomi/watermark/MiSansVF.ttf
+-odm/etc/camera/xiaomi/watermark/Roboto-Bold.ttf
+-odm/etc/camera/xiaomi/watermark/Roboto.ttf
+ odm/etc/camera/xiaomi/watermark/ic_cv_film_logo.png
+ odm/etc/camera/xiaomi/watermark/ic_cv_logo.png
+ odm/etc/camera/xiaomi/watermark/ic_cv_logo_p3.png
+diff --git a/proprietary-firmware.txt b/proprietary-firmware.txt
+index 021280e..fadc593 100644
+--- a/proprietary-firmware.txt
++++ b/proprietary-firmware.txt
+@@ -1,5 +1,5 @@
+ ## All proprietary files from this list, unless pinned and noted otherwise,
+-## are from Xiaomi Pad 7 (OS3.0.304.0.WOZMIXM).
++## are from Xiaomi Pad 7 (OS4.0.4.0.XOZCNXM).
+ 
+ abl.img;AB
+ aop.img;AB

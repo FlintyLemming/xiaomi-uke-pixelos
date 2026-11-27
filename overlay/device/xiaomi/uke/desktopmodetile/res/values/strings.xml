@@ -1,0 +1,14 @@
+<!-- SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="app_name">Uke Floating Windows Tile</string>
+    <string name="tile_label">Floating windows</string>
+    <string name="tile_subtitle_on">Enabled</string>
+    <string name="tile_subtitle_off">Disabled</string>
+    <string name="dialog_enable_title">Enable floating windows?</string>
+    <string name="dialog_disable_title">Disable floating windows?</string>
+    <string name="dialog_message">The device must restart to apply this change.</string>
+    <string name="restart">Restart</string>
+    <string name="cancel">Cancel</string>
+    <string name="change_failed">Couldn\'t change the floating windows setting</string>
+</resources>

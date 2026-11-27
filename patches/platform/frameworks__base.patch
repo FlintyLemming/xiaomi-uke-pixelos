@@ -1,0 +1,87 @@
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index 10613692a..f98920b68 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -7760,6 +7760,10 @@
+     <!-- Whether the current device's internal display can host desktop sessions.  -->
+     <bool name="config_canInternalDisplayHostDesktops">false</bool>
+ 
++    <!-- Whether the default display may automatically enter desktop-first mode based on connected
++         displays, input devices, or laptop-style device states. -->
++    <bool name="config_enableDesktopFirstOnDefaultDisplay">true</bool>
++
+     <!-- Whether desktop mode is supported on the current device  -->
+     <bool name="config_isDesktopModeSupported">false</bool>
+ 
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index 118be776b..aae2c5cd1 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -6277,6 +6277,9 @@
+   <!-- Whether desktop mode is supported on the current device  -->
+   <java-symbol type="bool" name="config_isDesktopModeSupported" />
+ 
++  <!-- Whether the default display may automatically enter desktop-first mode. -->
++  <java-symbol type="bool" name="config_enableDesktopFirstOnDefaultDisplay" />
++
+   <!-- Whether the developer option for desktop mode is supported on the current device  -->
+   <java-symbol type="bool" name="config_isDesktopModeDevOptionSupported" />
+ 
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
+index c5580da84..152daed7e 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
+@@ -35,6 +35,7 @@ import android.view.InputDevice
+ import android.view.WindowManager.TRANSIT_CHANGE
+ import android.window.DesktopExperienceFlags
+ import android.window.WindowContainerTransaction
++import com.android.internal.R
+ import com.android.internal.annotations.VisibleForTesting
+ import com.android.internal.protolog.ProtoLog
+ import com.android.window.flags.Flags
+@@ -246,6 +247,11 @@ class DesktopDisplayModeController(
+             return true
+         }
+ 
++        if (!context.resources.getBoolean(R.bool.config_enableDesktopFirstOnDefaultDisplay)) {
++            logV("Desktop-first mode is disabled on the default display by device config")
++            return false
++        }
++
+         val isDefaultDisplayDesktopEligible = isDefaultDisplayDesktopEligible()
+         logV(
+             "canDesktopFirstModeBeEnabledOnDefaultDisplay: isDefaultDisplayDesktopEligible=%b",
+diff --git a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt
+index 1bd765337..e0ca80d14 100644
+--- a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt
++++ b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt
+@@ -42,6 +42,7 @@ import android.window.WindowContainerToken
+ import android.window.WindowContainerTransaction
+ import android.window.WindowContainerTransaction.Change
+ import androidx.test.filters.SmallTest
++import com.android.internal.R
+ import com.android.server.display.feature.flags.Flags as DisplayFlags
+ import com.android.testing.wm.util.MockToken
+ import com.android.window.flags.Flags
+@@ -245,6 +246,21 @@ class DesktopDisplayModeControllerTest(
+             .isEqualTo(param.expectedWindowingMode)
+     }
+ 
++    @Test
++    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
++    fun targetWindowingMode_desktopFirstDisabled_staysFullscreenWithKeyboardAndTouchpad() {
++        mContext.orCreateTestableResources.addOverride(
++            R.bool.config_enableDesktopFirstOnDefaultDisplay,
++            false,
++        )
++        desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
++        setTouchpadConnected(true)
++        setKeyboardConnected(true)
++
++        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
++            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
++    }
++
+     @Test
+     @EnableFlags(
+         Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,

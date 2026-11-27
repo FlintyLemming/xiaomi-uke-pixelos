@@ -1,0 +1,22 @@
+on post-fs-data
+    mkdir /data/vendor/uke_keyboard 0770 root system
+    mkdir /data/vendor/uke_keyboard/capslock 0700 root root
+    restorecon_recursive /data/vendor/uke_keyboard
+
+service vendor.uke-keyboard-auth /vendor/bin/uke-keyboard-auth.sh
+    class late_start
+    user root
+    group root system drmrpc
+    disabled
+
+service vendor.uke-keyboard-capslock /vendor/bin/uke-keyboard-capslock.sh
+    class late_start
+    user root
+    group root system drmrpc input
+    disabled
+
+on property:sys.boot_completed=1
+    stop toucheventcheck
+    start vendor.midevauth
+    start vendor.uke-keyboard-auth
+    start vendor.uke-keyboard-capslock

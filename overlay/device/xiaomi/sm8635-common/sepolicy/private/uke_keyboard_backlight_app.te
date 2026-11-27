@@ -1,0 +1,8 @@
+type uke_keyboard_backlight_app, domain, coredomain;
+app_domain(uke_keyboard_backlight_app)
+
+# Same normal framework API discovery used by other device-settings apps.
+allow uke_keyboard_backlight_app app_api_service:service_manager find;
+set_prop(uke_keyboard_backlight_app, system_uke_keyboard_backlight_prop)
+
+# No raw input, nanodev0, MiAuth, Bluetooth or root permission is granted.

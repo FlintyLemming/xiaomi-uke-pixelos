@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="app_name">Focus Keyboard</string>
+    <string name="settings_summary">Keyboard backlight brightness</string>
+    <string name="brightness">Key backlight</string>
+    <string name="off">Off</string>
+    <string name="tile_label">Keyboard light</string>
+    <string name="connected">Pogo keyboard connected</string>
+    <string name="disconnected">Attach the Focus Keyboard to change brightness.</string>
+    <string name="owner_only">Only the tablet owner can change this setting.</string>
+    <string name="change_failed">Could not save backlight brightness.</string>
+    <string name="help_text">The selected brightness is saved. Lighting turns off while the screen sleeps and is restored after wake or reconnection, normally within a few seconds. For the backlit Focus Keyboard only; the normal keyboard uses the same device ID. This native control does not need root. If the separate KernelSU backlight module is installed, keep it disabled.</string>
+    <string-array name="brightness_labels">
+        <item>@string/off</item><item>20%</item><item>60%</item><item>100%</item>
+    </string-array>
+    <string-array name="brightness_values" translatable="false">
+        <item>0</item><item>20</item><item>60</item><item>100</item>
+    </string-array>
+</resources>

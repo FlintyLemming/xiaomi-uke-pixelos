@@ -1,0 +1,51 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+license {
+    name: "uke_keyboard_mit_license",
+    visibility: ["//device/xiaomi/sm8635-common/init:__pkg__"],
+    license_kinds: ["SPDX-license-identifier-MIT"],
+    license_text: ["ksu/LICENSE"],
+}
+
+aidl_interface {
+    name: "vendor.xiaomi.hardware.aidl.midevauth",
+    vendor_available: true,
+    srcs: ["vendor/xiaomi/hardware/aidl/midevauth/*.aidl"],
+    stability: "vintf",
+    owner: "xiaomi",
+    backend: {
+        cpp: {
+            enabled: false,
+        },
+        java: {
+            enabled: false,
+        },
+        ndk: {
+            enabled: true,
+        },
+        rust: {
+            enabled: false,
+        },
+    },
+    versions_with_info: [
+        {
+            version: "1",
+            imports: [],
+        },
+    ],
+}
+
+cc_binary {
+    name: "uke-midevauth-tokenhelper",
+    srcs: ["tokenhelper.cpp"],
+    shared_libs: [
+        "libbinder_ndk",
+        "libdl",
+        "vendor.xiaomi.hardware.aidl.midevauth-V1-ndk",
+    ],
+    cpp_std: "c++20",
+    vendor: true,
+}

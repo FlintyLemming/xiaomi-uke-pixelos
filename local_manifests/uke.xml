@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="gh-uke" fetch="https://github.com/" />
+
+  <!-- PixelOS hardware/xiaomi for Android 17 (seventeen) -->
+  <project path="hardware/xiaomi"
+           name="PixelOS-AOSP/android_hardware_xiaomi"
+           remote="gh-uke"
+           revision="seventeen"
+           clone-depth="1" />
+
+  <!--
+    Xiaomi Pad 7 (uke) / sm8635-common upstream LineageOS 24.0 repositories
+    by Xiaomi-Pad-7-Pro-Resources, pinned to the exact tested base commits
+    so device patches and pinned proprietary blobs apply cleanly.
+  -->
+  <project path="device/xiaomi/sm8635-common"
+           name="Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_sm8635-common"
+           remote="gh-uke"
+           revision="8bd8e52a0245178256b70d5f8f093a0620ca8ce7"
+           upstream="lineage-24.0"
+           clone-depth="1" />
+  <project path="device/xiaomi/uke"
+           name="Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke"
+           remote="gh-uke"
+           revision="f00e869c183191a35462e61aefda7f6867b37efe"
+           upstream="lineage-24.0"
+           clone-depth="1" />
+  <project path="device/xiaomi/uke-kernel"
+           name="Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke-kernel"
+           remote="gh-uke"
+           revision="0d2b9c42b8e1873e6c7b61326b35c94c991ab713"
+           upstream="lineage-24.0"
+           clone-depth="1" />
+  <project path="vendor/xiaomi/sm8635-common"
+           name="Xiaomi-Pad-7-Pro-Resources/android_vendor_xiaomi_sm8635-common"
+           remote="gh-uke"
+           revision="d4bf71b32fc8e82fbe6ee2dcbbdd4272f1036154"
+           upstream="lineage-24.0"
+           clone-depth="1" />
+  <project path="vendor/xiaomi/uke"
+           name="Xiaomi-Pad-7-Pro-Resources/android_vendor_xiaomi_uke"
+           remote="gh-uke"
+           revision="6a411afd5b39f7a61a44cc64f0f16d1fdf3fdb95"
+           upstream="lineage-24.0"
+           clone-depth="1" />
+</manifest>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 contributors
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!--
+        Work around upstream Launcher3/Pixel Launcher bug where
+        TaskbarViewController.createIconAlignmentController() calls
+        taskbarDp.getTaskbarOffsetY() instead of launcherDp.getTaskbarOffsetY().
+        When workspace iconSize60dp (66dp) differs from transient_taskbar_icon_size (57dp),
+        Taskbar lands 16px below Hotseat and snaps upward when handing off to Hotseat.
+        Matching iconSize60dp to 57dp (same as iconSize52dp and transient_taskbar_icon_size)
+        aligns Taskbar and Hotseat within <= 0.5px in both portrait and landscape.
+    -->
+    <dimen name="iconSize60dp">57dp</dimen>
+</resources>

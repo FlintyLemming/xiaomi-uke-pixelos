@@ -1,0 +1,19 @@
+diff --git a/Android.bp b/Android.bp
+index 6737260d..1fbd139c 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -642,6 +642,14 @@ filegroup {
+     path: "clang-stable/lib/python3/site-packages/clang",
+ }
+ 
++filegroup {
++    name: "lineage_clean_headers_py_clang",
++    srcs: [
++        "clang-stable/lib/python3/site-packages/clang/*.py",
++    ],
++    visibility: ["//vendor:__subpackages__"],
++}
++
+ python_library {
+     name: "py-clang",
+     pkg_path: "clang",

@@ -1,0 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+android_app {
+    name: "UkeDesktopModeTile",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    manifest: "AndroidManifest.xml",
+    platform_apis: true,
+    certificate: "platform",
+    privileged: true,
+    required: ["privapp-permissions-org.lineageos.uke.desktopmodetile.xml"],
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-org.lineageos.uke.desktopmodetile.xml",
+    src: "privapp-permissions-org.lineageos.uke.desktopmodetile.xml",
+    sub_dir: "permissions",
+}

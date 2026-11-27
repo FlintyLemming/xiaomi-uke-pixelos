@@ -1,0 +1,8 @@
+<!-- SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="app_name">Uke Soft Keyboard Tile</string>
+    <string name="tile_label">Soft Keyboard</string>
+    <string name="tile_subtitle_on">Fallback on</string>
+    <string name="tile_subtitle_off">HW keyboard mode</string>
+</resources>

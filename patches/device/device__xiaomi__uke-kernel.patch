@@ -1,0 +1,62 @@
+diff --git a/extract-files.sh b/extract-files.sh
+index 35bb892..ed45c9a 100755
+--- a/extract-files.sh
++++ b/extract-files.sh
+@@ -3,6 +3,7 @@
+ set -e
+ 
+ EXTRACT_OTA=../../../prebuilts/extract-tools/linux-x86/bin/ota_extractor
++EXTRACT_DTB=../../../prebuilts/misc/linux-x86/libufdt/extract_dtb
+ MKDTBOIMG=../../../system/libufdt/utils/src/mkdtboimg.py
+ UNPACKBOOTIMG=../../../system/tools/mkbootimg/unpack_bootimg.py
+ ROM_ZIP=$1
+@@ -52,6 +53,11 @@ if [[ ! -f $EXTRACT_OTA ]]; then
+ 	exit 1
+ fi
+ 
++if [[ ! -f $EXTRACT_DTB ]]; then
++	echo "Missing $EXTRACT_DTB, are you on the correct directory?"
++	exit 1
++fi
++
+ if [[ -z $ROM_ZIP ]] || [[ ! -f $ROM_ZIP ]]; then
+ 	usage
+ fi
+@@ -132,16 +138,29 @@ cp -r $out/flatten/lib/modules ./modules/system/flatten
+ # Extract DTBO and DTBs
+ echo "Extracting DTBO and DTBs"
+ 
+-curl -sSL "https://raw.githubusercontent.com/PabloCastellano/extract-dtb/ab824ac0993efc03a3a9201c5c03f54fda4bcfd0/extract_dtb/extract_dtb.py" > ${extract_out}/extract_dtb.py
+-
+ # Copy DTB
+-python3 "${extract_out}/extract_dtb.py" "${extract_out}/vendor_boot-out/dtb" -o "${extract_out}/dtbs" > /dev/null
+-find "${extract_out}/dtbs" -type f -name "*.dtb" \
+-    -exec cp {} ./dtbs/ \; \
+-    -exec printf "  - dtbs/" \; \
+-    -exec basename {} \;
++mkdir "${extract_out}/dtbs"
++"${EXTRACT_DTB}" "${extract_out}/vendor_boot-out/dtb" "${extract_out}/dtbs/dtb" > /dev/null
++mapfile -t extracted_dtbs < <(find "${extract_out}/dtbs" -maxdepth 1 -type f -name "dtb*" -printf "%p\n" | sort -V -r)
++index=1
++for dtb in "${extracted_dtbs[@]}"; do
++    model=$(fdtget -t s "$dtb" / model)
++    printf -v output_name "%02d_dtbdump_%s.dtb" "$index" "${model// /_}"
++    cp "$dtb" "./dtbs/$output_name"
++    printf "  - dtbs/%s\n" "$output_name"
++    ((index += 1))
++done
++
++mkdir "${extract_out}/dtbo-raw" "${extract_out}/dtbo"
++python3 "$MKDTBOIMG" dump "${extract_out}/dtbo.img" -b "${extract_out}/dtbo-raw/dtbo" > /dev/null
++index=0
++while IFS= read -r dtbo; do
++    model=$(fdtget -t s "$dtbo" / model)
++    printf -v output_name "%02d_dtbdump_%s.dtb" "$index" "${model// /_}"
++    cp "$dtbo" "${extract_out}/dtbo/$output_name"
++    ((index += 1))
++done < <(find "${extract_out}/dtbo-raw" -maxdepth 1 -type f -name "dtbo.*" -printf "%p\n" | sort -V)
+ 
+-python3 "${extract_out}/extract_dtb.py" "${extract_out}/dtbo.img" -o "${extract_out}/dtbo" > /dev/null
+ for DTBO_PANEL_PATCH in "${DTBO_PANEL_PATCHES[@]}"; do
+     DTBO_PANEL_PATCH=(${DTBO_PANEL_PATCH//:/ })
+     device=${DTBO_PANEL_PATCH[0]}

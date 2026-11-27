@@ -1,0 +1,38 @@
+Xiaomi Pad 7 (uke) PixelOS 17 Build Sources & Patches
+
+This repository integrates and builds upon the work of multiple open-source
+projects and community contributors:
+
+1. PixelOS (https://github.com/PixelOS-AOSP)
+   Android 17 ("seventeen") ROM base, Pixel integration, and hardware/xiaomi.
+
+2. The LineageOS Project (https://github.com/LineageOS)
+   Android 17 / LineageOS 24.0 base platform, extract-utils, and QCOM HALs.
+
+3. Xiaomi-Pad-7-Pro-Resources & Xiaomi Pad 7 (uke) LineageOS 24.0 Contributors
+   (https://github.com/Xiaomi-Pad-7-Pro-Resources)
+   - android_device_xiaomi_uke
+   - android_device_xiaomi_sm8635-common
+   - android_device_xiaomi_uke-kernel
+   - android_vendor_xiaomi_uke
+   - android_vendor_xiaomi_sm8635-common
+   - Community LineageOS 24.0 hardware fixes (uke-lineage24-stock304-local-sources-20261114):
+     speaker/BT A2DP audio routing, Cliffs7P thermal configuration, native
+     MiDevAuth keyboard bridge & Caps Lock indicator, Focus Keyboard backlight
+     control & Quick Settings tile, UkeImeAuto physical keyboard IME helper,
+     soft-keyboard & desktop-mode Quick Settings tiles, and touch-first
+     internal-display desktop policy.
+
+4. JohnnyFFM (https://github.com/JohnnyFFM/xiaomi-keyboard-fix, v3.1.1)
+   Copyright (c) 2026 JohnnyFFM, licensed under the MIT License
+   (see LICENSES/MIT-JohnnyFFM.txt and overlay/device/xiaomi/sm8635-common/midevauth/ksu/LICENSE).
+   Provides tokenhelper.cpp and the reconstructed IMidevauthService.aidl
+   interoperability interface for Xiaomi Focus Keyboard authentication.
+
+Copyright, SPDX, license, and attribution notices in individual files remain in
+force and must be preserved.
+
+No Xiaomi proprietary binary blob, stock image, firmware image, prebuilt kernel,
+DTB, DTBO, or DLKM kernel module is licensed or distributed by this repository.
+Users must extract proprietary files from their own Xiaomi Pad 7 HyperOS 4
+(OS4.0.4.0.XOZCNXM) stock OTA package.

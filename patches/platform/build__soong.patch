@@ -1,0 +1,68 @@
+diff --git a/ci_tests/ci_test_package_zip.go b/ci_tests/ci_test_package_zip.go
+index bccfe65..32eca0e 100644
+--- a/ci_tests/ci_test_package_zip.go
++++ b/ci_tests/ci_test_package_zip.go
+@@ -299,7 +299,7 @@ func extendBuilderCommand(ctx android.ModuleContext, m android.ModuleProxy, buil
+ 		}
+ 
+ 		f := strings.TrimPrefix(installedFile.String(), productOut+"/")
+-		if strings.HasPrefix(f, "out") {
++		if filepath.IsAbs(f) || strings.HasPrefix(f, "out") {
+ 			continue
+ 		}
+ 		if strings.HasPrefix(f, "system/") {
+diff --git a/ui/build/rbe.go b/ui/build/rbe.go
+index b3d95c4..2ca9885 100644
+--- a/ui/build/rbe.go
++++ b/ui/build/rbe.go
+@@ -185,12 +185,23 @@ def init(ctx):
+ func createSisoConfigDir(ctx Context, config Config, value string) string {
+ 	// We need to fabricate a working directory.
+ 	confDir := filepath.Join(config.OutDir(), "siso_config")
++	confDirArg := confDir
++	if filepath.IsAbs(confDir) {
++		cwd, err := os.Getwd()
++		if err != nil {
++			ctx.Fatalf("Failed to determine working directory for Siso config: %v", err)
++		}
++		confDirArg, err = filepath.Rel(cwd, confDir)
++		if err != nil {
++			ctx.Fatalf("Failed to make Siso config directory relative: %v", err)
++		}
++	}
+ 	if value == confDir {
+ 		_, err := os.Stat(filepath.Join(confDir, "main.star"))
+ 		if err != nil {
+ 			ctx.Fatalf("${SISO_CONFIG_DIR}/main.star is missing: %w", err)
+ 		}
+-		return value
++		return confDirArg
+ 	}
+ 	templateConfig := struct {
+ 		Config       *Config
+@@ -210,7 +221,7 @@ func createSisoConfigDir(ctx Context, config Config, value string) string {
+ 	if err := os.WriteFile(confFile, sb.Bytes(), 0666); err != nil {
+ 		ctx.Fatalf("Failed to write siso config to %q: %w", confFile, err)
+ 	}
+-	return confDir
++	return confDirArg
+ }
+ 
+ // Create a script for siso to get credentials.
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index 4521b4a..841b01c 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -215,6 +215,12 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
+ 	invocationEnv := make(map[string]string)
++	if goGC := os.Getenv("SOONG_GOGC"); goGC != "" {
++		invocationEnv["GOGC"] = goGC
++	}
++	if goMemLimit := os.Getenv("SOONG_GOMEMLIMIT"); goMemLimit != "" {
++		invocationEnv["GOMEMLIMIT"] = goMemLimit
++	}
+ 	if pb.debugPort != "" {
+ 		//debug mode
+ 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="android.overlay.xiaomi.uke.desktopwindowing.disabled">
+
+    <overlay
+        android:priority="802"
+        android:targetPackage="android" />
+
+    <application
+        android:hasCode="false"
+        android:label="Uke desktop windowing disabled" />
+</manifest>

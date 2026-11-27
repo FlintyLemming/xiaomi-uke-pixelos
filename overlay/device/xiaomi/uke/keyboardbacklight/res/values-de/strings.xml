@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="app_name">Focus Keyboard</string>
+    <string name="settings_summary">Helligkeit der Tastaturbeleuchtung</string>
+    <string name="brightness">Tastenbeleuchtung</string>
+    <string name="off">Aus</string>
+    <string name="tile_label">Tastaturlicht</string>
+    <string name="connected">Pogo-Tastatur verbunden</string>
+    <string name="disconnected">Focus Keyboard anschließen, um die Helligkeit zu ändern.</string>
+    <string name="owner_only">Nur der Tablet-Eigentümer kann diese Einstellung ändern.</string>
+    <string name="change_failed">Die Helligkeit konnte nicht gespeichert werden.</string>
+    <string name="help_text">Die gewählte Helligkeit wird gespeichert. Bei ausgeschaltetem Display wird die Beleuchtung ausgeschaltet und nach dem Aufwecken oder erneuten Andocken innerhalb weniger Sekunden wiederhergestellt. Nur für das beleuchtete Focus Keyboard; die normale Tastatur hat dieselbe Gerätekennung. Diese integrierte Steuerung benötigt kein Root. Falls das separate KernelSU-Beleuchtungsmodul installiert ist, muss es deaktiviert bleiben.</string>
+</resources>

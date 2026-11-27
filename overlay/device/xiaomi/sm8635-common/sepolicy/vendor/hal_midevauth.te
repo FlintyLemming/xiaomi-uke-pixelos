@@ -1,0 +1,19 @@
+type hal_midevauth_default, domain;
+type hal_midevauth_default_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(hal_midevauth_default)
+binder_use(hal_midevauth_default)
+hal_server_domain(hal_midevauth_default, hal_midevauth)
+hal_attribute_service(hal_midevauth, hal_midevauth_service)
+
+# QSEECom resources used by the stock OS3.0.304.0.WOZMIXM MiAuth HAL.
+allow hal_midevauth_default tee_device:chr_file rw_file_perms;
+allow hal_midevauth_default firmware_file:dir r_dir_perms;
+allow hal_midevauth_default firmware_file:file r_file_perms;
+allow hal_midevauth_default ion_device:chr_file rw_file_perms;
+allow hal_midevauth_default rootfs:lnk_file r_file_perms;
+allow hal_midevauth_default vendor_dmabuf_qseecom_ta_heap_device:chr_file { ioctl read open };
+allow hal_midevauth_default vendor_dmabuf_qseecom_heap_device:chr_file r_file_perms;
+
+# persist.vendor.sys.devauth uses the vendor_system_prop prefix in this ROM.
+set_prop(hal_midevauth_default, vendor_system_prop)

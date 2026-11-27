@@ -1,0 +1,18 @@
+type vendor_uke_keyboard, domain;
+type vendor_uke_keyboard_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(vendor_uke_keyboard)
+binder_use(vendor_uke_keyboard)
+vndbinder_use(vendor_uke_keyboard)
+hal_client_domain(vendor_uke_keyboard, hal_midevauth)
+
+# The byte-array MiAuth methods need a Binder call, not FD/reference transfer.
+allow vendor_uke_keyboard hal_midevauth_default:binder call;
+
+allow vendor_uke_keyboard nano_device:chr_file rw_file_perms;
+allow vendor_uke_keyboard random_device:chr_file r_file_perms;
+allow vendor_uke_keyboard uke_keyboard_data_file:dir create_dir_perms;
+allow vendor_uke_keyboard uke_keyboard_data_file:file create_file_perms;
+allow vendor_uke_keyboard vendor_toolbox_exec:file rx_file_perms;
+allow vendor_uke_keyboard vendor_uke_keyboard_exec:file rx_file_perms;
+write_logd(vendor_uke_keyboard)

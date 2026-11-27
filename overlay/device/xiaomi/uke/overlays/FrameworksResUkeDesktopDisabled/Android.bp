@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 LineageOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+runtime_resource_overlay {
+    name: "FrameworksResUkeDesktopDisabled",
+    device_specific: true,
+}

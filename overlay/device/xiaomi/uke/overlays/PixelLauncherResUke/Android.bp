@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 contributors
+// SPDX-License-Identifier: Apache-2.0
+
+runtime_resource_overlay {
+    name: "PixelLauncherResUke",
+    product_specific: true,
+}

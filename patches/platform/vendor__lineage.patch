@@ -1,0 +1,49 @@
+diff --git a/build/soong/Android.bp b/build/soong/Android.bp
+index 237f7aa..4ef5e40 100644
+--- a/build/soong/Android.bp
++++ b/build/soong/Android.bp
+@@ -33,7 +33,7 @@ lineage_generator {
+          "else " +
+          "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install; " +
+          "fi; " +
+-         "vendor/lineage/tools/clean_headers.sh $(KERNEL_BUILD_OUT_PREFIX)$(genDir))",
++         "$(location) $(KERNEL_BUILD_OUT_PREFIX)$(genDir))",
+ 
+     // Directories that can be imported by a cc_* module generated_headers property
+     export_include_dirs: [
+@@ -50,10 +50,20 @@ lineage_generator {
+         "Makefile",
+         "include/**/*",
+         "arch/$(KERNEL_ARCH)/include/**/*",
++        "audio/**/*",
++        "display/**/*",
++        "linux/**/*",
++        "misc/adsp_sleepmon.h",
++        "sound/*.h",
+         "techpack/audio/include/**/*",
+     ],
+ 
+-    tool_files: [":clean_headers.sh"],
++    tool_files: [
++        "//vendor/lineage/tools:lineage_clean_headers",
++        "//bionic/libc:bionic_clean_header",
++        "//prebuilts/clang/host/linux-x86:libclang",
++        "//prebuilts/clang/host/linux-x86:lineage_clean_headers_py_clang",
++    ],
+ }
+ 
+ lineage_generator {
+diff --git a/tools/Android.bp b/tools/Android.bp
+index 0de96b3..b661df2 100644
+--- a/tools/Android.bp
++++ b/tools/Android.bp
+@@ -7,3 +7,9 @@ filegroup {
+     name: "clean_headers.sh",
+     srcs: ["clean_headers.sh"],
+ }
++
++filegroup {
++    name: "lineage_clean_headers",
++    srcs: ["clean_headers.sh"],
++    visibility: ["//vendor/lineage/build/soong:__pkg__"],
++}

@@ -1,0 +1,279 @@
+diff --git a/media/codec2/hal/hidl/1.0/utils/ComponentStore.cpp b/media/codec2/hal/hidl/1.0/utils/ComponentStore.cpp
+index 0a5791ffd6..2c1858e89f 100644
+--- a/media/codec2/hal/hidl/1.0/utils/ComponentStore.cpp
++++ b/media/codec2/hal/hidl/1.0/utils/ComponentStore.cpp
+@@ -110,6 +110,8 @@ protected:
+ struct ComponentStore::StoreParameterCache : public ParameterCache {
+     std::mutex mStoreMutex;
+     ComponentStore* mStore;
++    std::vector<std::shared_ptr<C2ParamReflector>> mParamReflectors;
++    std::shared_ptr<C2ReflectorHelper> mMultiAccessUnitReflector;
+ 
+     StoreParameterCache(ComponentStore* store): mStore{store} {
+     }
+@@ -124,9 +126,16 @@ struct ComponentStore::StoreParameterCache : public ParameterCache {
+     void onStoreDestroyed() {
+         std::scoped_lock _lock(mStoreMutex);
+         mStore = nullptr;
++        mParamReflectors.clear();
++        mMultiAccessUnitReflector.reset();
+     }
+ };
+ 
++#if defined(__aarch64__)
++static_assert(sizeof(ComponentStore) == 0x108,
++              "ComponentStore size must match prebuilt vendor ABI (0x108)");
++#endif
++
+ ComponentStore::ComponentStore(const std::shared_ptr<C2ComponentStore>& store)
+       : mConfigurable{new CachedConfigurable(std::make_unique<StoreIntf>(store))},
+         mParameterCache{std::make_shared<StoreParameterCache>(this)},
+@@ -136,21 +145,21 @@ ComponentStore::ComponentStore(const std::shared_ptr<C2ComponentStore>& store)
+     SetPreferredCodec2ComponentStore(store);
+ 
+     // Retrieve struct descriptors
+-    mParamReflectors.push_back(mStore->getParamReflector());
++    mParameterCache->mParamReflectors.push_back(mStore->getParamReflector());
+ #ifndef __ANDROID_APEX__
+     std::shared_ptr<C2ParamReflector> paramReflector =
+         GetFilterWrapper()->getParamReflector();
+     if (paramReflector != nullptr) {
+         ALOGD("[%s] added param reflector from filter wrapper", mStore->getName().c_str());
+-        mParamReflectors.push_back(paramReflector);
++        mParameterCache->mParamReflectors.push_back(paramReflector);
+     }
+ #endif
+ 
+     // MultiAccessUnit reflector helper is allocated once per store.
+     // All components in this store can reuse this reflector helper.
+     std::shared_ptr<C2ReflectorHelper> helper = std::make_shared<C2ReflectorHelper>();
+-    mParamReflectors.push_back(helper);
+-    mMultiAccessUnitReflector = helper;
++    mParameterCache->mParamReflectors.push_back(helper);
++    mParameterCache->mMultiAccessUnitReflector = helper;
+ 
+     // Retrieve supported parameters from store
+     using namespace std::placeholders;
+@@ -234,7 +243,7 @@ std::shared_ptr<MultiAccessUnitInterface> ComponentStore::tryCreateMultiAccessUn
+         if (!isComponentSupportsLargeAudioFrame) {
+             multiAccessUnitIntf = std::make_shared<MultiAccessUnitInterface>(
+                     c2interface,
+-                    mMultiAccessUnitReflector);
++                    mParameterCache->mMultiAccessUnitReflector);
+         }
+     }
+     return multiAccessUnitIntf;
+@@ -390,7 +399,7 @@ Return<sp<IConfigurable>> ComponentStore::getConfigurable() {
+ }
+ 
+ std::shared_ptr<C2StructDescriptor> ComponentStore::describe(const C2Param::CoreIndex &index) {
+-    for (const std::shared_ptr<C2ParamReflector> &reflector : mParamReflectors) {
++    for (const std::shared_ptr<C2ParamReflector> &reflector : mParameterCache->mParamReflectors) {
+         std::shared_ptr<C2StructDescriptor> desc = reflector->describe(index);
+         if (desc) {
+             return desc;
+diff --git a/media/codec2/hal/hidl/1.0/utils/include/codec2/hidl/1.0/ComponentStore.h b/media/codec2/hal/hidl/1.0/utils/include/codec2/hidl/1.0/ComponentStore.h
+index 028238bd24..126dfc2853 100644
+--- a/media/codec2/hal/hidl/1.0/utils/include/codec2/hidl/1.0/ComponentStore.h
++++ b/media/codec2/hal/hidl/1.0/utils/include/codec2/hidl/1.0/ComponentStore.h
+@@ -129,10 +129,10 @@ protected:
+ 
+     c2_status_t mInit;
+     std::shared_ptr<C2ComponentStore> mStore;
+-    std::vector<std::shared_ptr<C2ParamReflector>> mParamReflectors;
+-
+-    // Reflector helper for MultiAccessUnitHelper
+-    std::shared_ptr<C2ReflectorHelper> mMultiAccessUnitReflector;
++    // Preserve Android 14 vendor ABI layout (sizeof(ComponentStore) == 0x108 on arm64,
++    // RefBase at offset 0xf8) for prebuilt vendor C2 HAL services. mParamReflectors and
++    // mMultiAccessUnitReflector are stored in heap-allocated StoreParameterCache.
++    std::shared_ptr<C2ParamReflector> mParamReflector;
+ 
+     std::map<C2Param::CoreIndex, std::shared_ptr<C2StructDescriptor>> mStructDescriptors;
+     std::set<C2Param::CoreIndex> mUnsupportedStructDescriptors;
+diff --git a/media/codec2/hal/hidl/1.1/utils/ComponentStore.cpp b/media/codec2/hal/hidl/1.1/utils/ComponentStore.cpp
+index 6b303fbc6d..a7d3ce7d99 100644
+--- a/media/codec2/hal/hidl/1.1/utils/ComponentStore.cpp
++++ b/media/codec2/hal/hidl/1.1/utils/ComponentStore.cpp
+@@ -110,6 +110,8 @@ protected:
+ struct ComponentStore::StoreParameterCache : public ParameterCache {
+     std::mutex mStoreMutex;
+     ComponentStore* mStore;
++    std::vector<std::shared_ptr<C2ParamReflector>> mParamReflectors;
++    std::shared_ptr<C2ReflectorHelper> mMultiAccessUnitReflector;
+ 
+     StoreParameterCache(ComponentStore* store): mStore{store} {
+     }
+@@ -124,9 +126,16 @@ struct ComponentStore::StoreParameterCache : public ParameterCache {
+     void onStoreDestroyed() {
+         std::scoped_lock _lock(mStoreMutex);
+         mStore = nullptr;
++        mParamReflectors.clear();
++        mMultiAccessUnitReflector.reset();
+     }
+ };
+ 
++#if defined(__aarch64__)
++static_assert(sizeof(ComponentStore) == 0x108,
++              "ComponentStore size must match prebuilt vendor ABI (0x108)");
++#endif
++
+ ComponentStore::ComponentStore(const std::shared_ptr<C2ComponentStore>& store)
+       : mConfigurable{new CachedConfigurable(std::make_unique<StoreIntf>(store))},
+         mParameterCache{std::make_shared<StoreParameterCache>(this)},
+@@ -136,21 +145,21 @@ ComponentStore::ComponentStore(const std::shared_ptr<C2ComponentStore>& store)
+     SetPreferredCodec2ComponentStore(store);
+ 
+     // Retrieve struct descriptors
+-    mParamReflectors.push_back(mStore->getParamReflector());
++    mParameterCache->mParamReflectors.push_back(mStore->getParamReflector());
+ #ifndef __ANDROID_APEX__
+     std::shared_ptr<C2ParamReflector> paramReflector =
+         GetFilterWrapper()->getParamReflector();
+     if (paramReflector != nullptr) {
+         ALOGD("[%s] added param reflector from filter wrapper", mStore->getName().c_str());
+-        mParamReflectors.push_back(paramReflector);
++        mParameterCache->mParamReflectors.push_back(paramReflector);
+     }
+ #endif
+ 
+     // MultiAccessUnit reflector helper is allocated once per store.
+     // All components in this store can reuse this reflector helper.
+     std::shared_ptr<C2ReflectorHelper> helper = std::make_shared<C2ReflectorHelper>();
+-    mParamReflectors.push_back(helper);
+-    mMultiAccessUnitReflector = helper;
++    mParameterCache->mParamReflectors.push_back(helper);
++    mParameterCache->mMultiAccessUnitReflector = helper;
+ 
+     // Retrieve supported parameters from store
+     using namespace std::placeholders;
+@@ -234,7 +243,7 @@ std::shared_ptr<MultiAccessUnitInterface> ComponentStore::tryCreateMultiAccessUn
+         if (!isComponentSupportsLargeAudioFrame) {
+             multiAccessUnitIntf = std::make_shared<MultiAccessUnitInterface>(
+                     c2interface,
+-                    mMultiAccessUnitReflector);
++                    mParameterCache->mMultiAccessUnitReflector);
+         }
+     }
+     return multiAccessUnitIntf;
+@@ -426,7 +435,7 @@ Return<void> ComponentStore::createComponent_1_1(
+ }
+ 
+ std::shared_ptr<C2StructDescriptor> ComponentStore::describe(const C2Param::CoreIndex &index) {
+-    for (const std::shared_ptr<C2ParamReflector> &reflector : mParamReflectors) {
++    for (const std::shared_ptr<C2ParamReflector> &reflector : mParameterCache->mParamReflectors) {
+         std::shared_ptr<C2StructDescriptor> desc = reflector->describe(index);
+         if (desc) {
+             return desc;
+diff --git a/media/codec2/hal/hidl/1.1/utils/include/codec2/hidl/1.1/ComponentStore.h b/media/codec2/hal/hidl/1.1/utils/include/codec2/hidl/1.1/ComponentStore.h
+index b0231151b3..6b057079a8 100644
+--- a/media/codec2/hal/hidl/1.1/utils/include/codec2/hidl/1.1/ComponentStore.h
++++ b/media/codec2/hal/hidl/1.1/utils/include/codec2/hidl/1.1/ComponentStore.h
+@@ -137,10 +137,10 @@ protected:
+ 
+     c2_status_t mInit;
+     std::shared_ptr<C2ComponentStore> mStore;
+-    std::vector<std::shared_ptr<C2ParamReflector>> mParamReflectors;
+-
+-    // Reflector helper for MultiAccessUnitHelper
+-    std::shared_ptr<C2ReflectorHelper> mMultiAccessUnitReflector;
++    // Preserve Android 14 vendor ABI layout (sizeof(ComponentStore) == 0x108 on arm64,
++    // RefBase at offset 0xf8) for prebuilt vendor C2 HAL services. mParamReflectors and
++    // mMultiAccessUnitReflector are stored in heap-allocated StoreParameterCache.
++    std::shared_ptr<C2ParamReflector> mParamReflector;
+ 
+     std::map<C2Param::CoreIndex, std::shared_ptr<C2StructDescriptor>> mStructDescriptors;
+     std::set<C2Param::CoreIndex> mUnsupportedStructDescriptors;
+diff --git a/media/codec2/hal/hidl/1.2/utils/ComponentStore.cpp b/media/codec2/hal/hidl/1.2/utils/ComponentStore.cpp
+index 792344a540..fef5091bf9 100644
+--- a/media/codec2/hal/hidl/1.2/utils/ComponentStore.cpp
++++ b/media/codec2/hal/hidl/1.2/utils/ComponentStore.cpp
+@@ -110,6 +110,8 @@ protected:
+ struct ComponentStore::StoreParameterCache : public ParameterCache {
+     std::mutex mStoreMutex;
+     ComponentStore* mStore;
++    std::vector<std::shared_ptr<C2ParamReflector>> mParamReflectors;
++    std::shared_ptr<C2ReflectorHelper> mMultiAccessUnitReflector;
+ 
+     StoreParameterCache(ComponentStore* store): mStore{store} {
+     }
+@@ -124,9 +126,16 @@ struct ComponentStore::StoreParameterCache : public ParameterCache {
+     void onStoreDestroyed() {
+         std::scoped_lock _lock(mStoreMutex);
+         mStore = nullptr;
++        mParamReflectors.clear();
++        mMultiAccessUnitReflector.reset();
+     }
+ };
+ 
++#if defined(__aarch64__)
++static_assert(sizeof(ComponentStore) == 0x108,
++              "ComponentStore size must match prebuilt vendor ABI (0x108)");
++#endif
++
+ ComponentStore::ComponentStore(const std::shared_ptr<C2ComponentStore>& store)
+       : mConfigurable{new CachedConfigurable(std::make_unique<StoreIntf>(store))},
+         mParameterCache{std::make_shared<StoreParameterCache>(this)},
+@@ -136,21 +145,21 @@ ComponentStore::ComponentStore(const std::shared_ptr<C2ComponentStore>& store)
+     SetPreferredCodec2ComponentStore(store);
+ 
+     // Retrieve struct descriptors
+-    mParamReflectors.push_back(mStore->getParamReflector());
++    mParameterCache->mParamReflectors.push_back(mStore->getParamReflector());
+ #ifndef __ANDROID_APEX__
+     std::shared_ptr<C2ParamReflector> paramReflector =
+         GetFilterWrapper()->getParamReflector();
+     if (paramReflector != nullptr) {
+         ALOGD("[%s] added param reflector from filter wrapper", mStore->getName().c_str());
+-        mParamReflectors.push_back(paramReflector);
++        mParameterCache->mParamReflectors.push_back(paramReflector);
+     }
+ #endif
+ 
+     // MultiAccessUnit reflector helper is allocated once per store.
+     // All components in this store can reuse this reflector helper.
+     std::shared_ptr<C2ReflectorHelper> helper = std::make_shared<C2ReflectorHelper>();
+-    mParamReflectors.push_back(helper);
+-    mMultiAccessUnitReflector = helper;
++    mParameterCache->mParamReflectors.push_back(helper);
++    mParameterCache->mMultiAccessUnitReflector = helper;
+ 
+     // Retrieve supported parameters from store
+     using namespace std::placeholders;
+@@ -234,7 +243,7 @@ std::shared_ptr<MultiAccessUnitInterface> ComponentStore::tryCreateMultiAccessUn
+         if (!isComponentSupportsLargeAudioFrame) {
+             multiAccessUnitIntf = std::make_shared<MultiAccessUnitInterface>(
+                     c2interface,
+-                    mMultiAccessUnitReflector);
++                    mParameterCache->mMultiAccessUnitReflector);
+         }
+     }
+     return multiAccessUnitIntf;
+@@ -461,7 +470,7 @@ Return<void> ComponentStore::createComponent_1_2(
+ }
+ 
+ std::shared_ptr<C2StructDescriptor> ComponentStore::describe(const C2Param::CoreIndex &index) {
+-    for (const std::shared_ptr<C2ParamReflector> &reflector : mParamReflectors) {
++    for (const std::shared_ptr<C2ParamReflector> &reflector : mParameterCache->mParamReflectors) {
+         std::shared_ptr<C2StructDescriptor> desc = reflector->describe(index);
+         if (desc) {
+             return desc;
+diff --git a/media/codec2/hal/hidl/1.2/utils/include/codec2/hidl/1.2/ComponentStore.h b/media/codec2/hal/hidl/1.2/utils/include/codec2/hidl/1.2/ComponentStore.h
+index a7e043bc5f..2151ed06a1 100644
+--- a/media/codec2/hal/hidl/1.2/utils/include/codec2/hidl/1.2/ComponentStore.h
++++ b/media/codec2/hal/hidl/1.2/utils/include/codec2/hidl/1.2/ComponentStore.h
+@@ -144,10 +144,10 @@ protected:
+ 
+     c2_status_t mInit;
+     std::shared_ptr<C2ComponentStore> mStore;
+-    std::vector<std::shared_ptr<C2ParamReflector>> mParamReflectors;
+-
+-    // Reflector helper for MultiAccessUnitHelper
+-    std::shared_ptr<C2ReflectorHelper> mMultiAccessUnitReflector;
++    // Preserve Android 14 vendor ABI layout (sizeof(ComponentStore) == 0x108 on arm64,
++    // RefBase at offset 0xf8) for prebuilt vendor C2 HAL services. mParamReflectors and
++    // mMultiAccessUnitReflector are stored in heap-allocated StoreParameterCache.
++    std::shared_ptr<C2ParamReflector> mParamReflector;
+ 
+     std::map<C2Param::CoreIndex, std::shared_ptr<C2StructDescriptor>> mStructDescriptors;
+     std::set<C2Param::CoreIndex> mUnsupportedStructDescriptors;

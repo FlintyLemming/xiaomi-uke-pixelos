@@ -1,0 +1,16 @@
+type vendor_uke_keyboard_backlight, domain;
+type vendor_uke_keyboard_backlight_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(vendor_uke_keyboard_backlight)
+
+get_prop(vendor_uke_keyboard_backlight, system_uke_keyboard_backlight_prop)
+r_dir_file(vendor_uke_keyboard_backlight, { sysfs sysfs_leds })
+allow vendor_uke_keyboard_backlight nano_device:chr_file { getattr open write };
+
+allow vendor_uke_keyboard_backlight uke_keyboard_data_file:dir search;
+allow vendor_uke_keyboard_backlight uke_keyboard_backlight_data_file:dir create_dir_perms;
+allow vendor_uke_keyboard_backlight uke_keyboard_backlight_data_file:file create_file_perms;
+allow vendor_uke_keyboard_backlight vendor_shell_exec:file rx_file_perms;
+allow vendor_uke_keyboard_backlight vendor_toolbox_exec:file rx_file_perms;
+
+# Deliberately no nanodev0 read/ioctl, input events, Binder/power probing,
+# control of native keyboard services or access to authentication state.
