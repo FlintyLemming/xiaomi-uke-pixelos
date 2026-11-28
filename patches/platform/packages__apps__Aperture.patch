@@ -1,3 +1,133 @@
+diff --git a/app/Android.bp b/app/Android.bp
+index b24f014..ad2a508 100644
+--- a/app/Android.bp
++++ b/app/Android.bp
+@@ -10,7 +10,10 @@ package {
+ android_app {
+     name: "Aperture",
+ 
+-    srcs: ["src/main/java/**/*.kt"],
++    srcs: [
++        "src/main/java/**/*.kt",
++        "src/main/java/**/*.java",
++    ],
+     resource_dirs: ["src/main/res"],
+     manifest: "src/main/AndroidManifest.xml",
+ 
+diff --git a/app/src/main/java/androidx/camera/view/ApertureCameraController.java b/app/src/main/java/androidx/camera/view/ApertureCameraController.java
+new file mode 100644
+index 0000000..740b7c7
+--- /dev/null
++++ b/app/src/main/java/androidx/camera/view/ApertureCameraController.java
+@@ -0,0 +1,108 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package androidx.camera.view;
++
++import android.Manifest;
++import android.annotation.SuppressLint;
++import android.content.Context;
++import android.util.Log;
++
++import androidx.annotation.MainThread;
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.annotation.RequiresPermission;
++import androidx.camera.core.Camera;
++import androidx.camera.core.Preview;
++import androidx.camera.core.SessionConfig;
++import androidx.camera.core.ViewPort;
++import androidx.camera.core.impl.utils.Threads;
++import androidx.lifecycle.LifecycleOwner;
++
++/**
++ * A {@link CameraController} equivalent to {@link LifecycleCameraController} that avoids
++ * tearing down and rebinding the active camera session when {@link PreviewView} merely changes
++ * size or display rotation under {@link ViewPort#FIT}.
++ */
++@SuppressLint("RestrictedApi")
++public final class ApertureCameraController extends CameraController {
++    private static final String TAG = "ApertureCamController";
++
++    @Nullable
++    private LifecycleOwner mLifecycleOwner;
++
++    public ApertureCameraController(@NonNull Context context) {
++        super(context);
++    }
++
++    /**
++     * Sets the {@link LifecycleOwner} to be bound with the controller.
++     */
++    @SuppressLint("MissingPermission")
++    @MainThread
++    public void bindToLifecycle(@NonNull LifecycleOwner lifecycleOwner) {
++        Threads.checkMainThread();
++        mLifecycleOwner = lifecycleOwner;
++        startCameraAndTrackStates();
++    }
++
++    /**
++     * Clears the previously set {@link LifecycleOwner} and stops the camera.
++     */
++    @MainThread
++    public void unbind() {
++        Threads.checkMainThread();
++        mLifecycleOwner = null;
++        mCamera = null;
++        if (mCameraProvider != null) {
++            mCameraProvider.unbindAll();
++        }
++    }
++
++    @MainThread
++    @Override
++    void attachPreviewSurface(
++            @NonNull Preview.SurfaceProvider surfaceProvider,
++            @NonNull ViewPort viewPort) {
++        Threads.checkMainThread();
++        if (mSurfaceProvider == surfaceProvider
++                && mLifecycleOwner != null
++                && mCamera != null
++                && mViewPort != null
++                && mViewPort.getScaleType() == ViewPort.FIT
++                && viewPort.getScaleType() == ViewPort.FIT) {
++            mViewPort = viewPort;
++            return;
++        }
++        super.attachPreviewSurface(surfaceProvider, viewPort);
++    }
++
++    @RequiresPermission(Manifest.permission.CAMERA)
++    @Nullable
++    @Override
++    Camera startCamera() {
++        if (mLifecycleOwner == null) {
++            Log.d(TAG, "Lifecycle is not set.");
++            return null;
++        }
++        if (mCameraProvider == null) {
++            Log.d(TAG, "CameraProvider is not ready.");
++            return null;
++        }
++
++        try {
++            SessionConfig sessionConfig = getBoundSessionConfig();
++            if (sessionConfig == null) {
++                return null;
++            }
++            return mCameraProvider.bindToLifecycle(mLifecycleOwner, mCameraSelector, sessionConfig);
++        } catch (IllegalArgumentException e) {
++            String errorMessage = "The selected camera does not support the enabled use cases."
++                    + " Please disable use case and/or select a different camera."
++                    + " e.g. #setVideoCaptureEnabled(false)";
++            throw new IllegalStateException(errorMessage, e);
++        }
++    }
++}
 diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
 index 5d3c6fa..d3f57fc 100644
 --- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
@@ -914,7 +1044,7 @@ index a4a9d09..32b83f2 100644
              }
          }
 diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
-index 2fc11c2..1445d09 100644
+index 2fc11c2..48e2075 100644
 --- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
 +++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
 @@ -15,6 +15,7 @@ import android.net.Uri
@@ -925,6 +1055,15 @@ index 2fc11c2..1445d09 100644
  import android.util.Log
  import android.view.OrientationEventListener
  import androidx.camera.core.AspectRatio
+@@ -25,7 +26,7 @@ import androidx.camera.extensions.ExtensionMode
+ import androidx.camera.video.Quality
+ import androidx.camera.video.Recording
+ import androidx.camera.video.VideoRecordEvent
+-import androidx.camera.view.LifecycleCameraController
++import androidx.camera.view.ApertureCameraController
+ import androidx.camera.view.video.AudioConfig
+ import androidx.core.animation.addListener
+ import androidx.core.content.ContextCompat
 @@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  import kotlinx.coroutines.flow.callbackFlow
  import kotlinx.coroutines.flow.collectLatest
@@ -941,7 +1080,7 @@ index 2fc11c2..1445d09 100644
  import kotlinx.coroutines.launch
  import kotlinx.coroutines.sync.Mutex
  import org.lineageos.aperture.ext.applicationContext
-@@ -131,6 +134,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+@@ -131,15 +134,24 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
              replay = 1
          )
  
@@ -957,6 +1096,17 @@ index 2fc11c2..1445d09 100644
      /**
       * [ExecutorService] for camera related operations.
       */
+     val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+ 
+     /**
+-     * CameraX's [LifecycleCameraController].
++     * CameraX's [ApertureCameraController].
+      */
+-    val cameraController = LifecycleCameraController(applicationContext)
++    val cameraController = ApertureCameraController(applicationContext)
+ 
+     /**
+      * Mutex used to rebind the camera.
 @@ -295,14 +307,30 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
       */
      val cameraState = MutableStateFlow(CameraState.IDLE)
