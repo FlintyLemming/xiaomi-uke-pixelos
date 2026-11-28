@@ -223,6 +223,331 @@ index d43aecb..084d21e 100644
 +    licenses: ["//device/xiaomi/sm8635-common/midevauth:uke_keyboard_mit_license"],
 +    vendor: true,
 +}
+diff --git a/light/Lights.cpp b/light/Lights.cpp
+index 72fb5f9..a43d1fb 100644
+--- a/light/Lights.cpp
++++ b/light/Lights.cpp
+@@ -7,190 +7,88 @@
+ #include "Lights.h"
+ 
+ #include <android-base/logging.h>
++#include <algorithm>
++#include <cstdint>
+ #include <fstream>
++#include <mutex>
++#include <string>
+ 
+-#define RED_LED         "/sys/class/leds/red/"
+-#define GREEN_LED       "/sys/class/leds/green/"
+-#define BLUE_LED        "/sys/class/leds/blue/"
++#define RED_LED             "/sys/class/leds/red/"
++#define GREEN_LED           "/sys/class/leds/green/"
++#define BLUE_LED            "/sys/class/leds/blue/"
+ 
+-#define LED_BREATH          "breath"
+ #define LED_BRIGHTNESS      "brightness"
+-#define LED_DELAY_ON        "delay_on"
+-#define LED_DELAY_OFF       "delay_off"
+ #define LED_MAX_BRIGHTNESS  "max_brightness"
++#define LED_TRIGGER         "trigger"
+ 
+-#define BATTERY_CAPACITY          "/sys/class/power_supply/battery/capacity"
+-#define BATTERY_STATUS_FILE       "/sys/class/power_supply/battery/status"
+-
+-#define BATTERY_STATUS_CHARGING     "Charging"
+-#define BATTERY_STATUS_DISCHARGING  "Discharging"
+-#define BATTERY_STATUS_FULL         "Full"
++namespace {
+ 
+-enum battery_status {
+-    BATTERY_UNKNOWN = 0,
+-    BATTERY_LOW,
+-    BATTERY_FREE,
+-    BATTERY_CHARGING,
+-    BATTERY_FULL,
+-};
++static std::mutex gLock;
+ 
+-namespace {
+-/*
+- * Write value to path and close file.
+- */
+-static void set(std::string path, std::string value) {
++static void set(const std::string& path, const std::string& value) {
+     std::ofstream file(path);
+ 
+     if (!file.is_open()) {
+-        LOG(WARNING) << "failed to write " << value.c_str() << " to " << path.c_str();
++        LOG(WARNING) << "failed to write " << value << " to " << path;
+         return;
+     }
+ 
+     file << value;
+ }
+ 
+-static int get(std::string path) {
++static uint32_t getMaxBrightness(const std::string& path) {
+     std::ifstream file(path);
+-    int value;
++    uint32_t value = 0;
+ 
+-    if (!file.is_open()) {
+-        LOG(WARNING) << "failed to read from: " << path.c_str();
+-        return 0;
++    if (!file.is_open() || !(file >> value) || value == 0) {
++        return 0xFF;
+     }
+ 
+-    file >> value;
+     return value;
+ }
+ 
+-static int readStr(std::string path, char *buffer, size_t size)
+-{
+-
+-    std::ifstream file(path);
++static uint32_t scaleBrightness(const char* ledDir, uint32_t value) {
++    if (value == 0) {
++        return 0;
++    }
+ 
+-    if (!file.is_open()) {
+-        LOG(WARNING) << "failed to read: " << path.c_str();
+-        return -1;
++    uint32_t maxBrightness = getMaxBrightness(std::string(ledDir) + LED_MAX_BRIGHTNESS);
++    if (maxBrightness == 0xFF) {
++        return value;
+     }
+ 
+-    file.read(buffer, size);
+-    file.close();
+-    return 1;
++    return std::max<uint32_t>(
++            1, static_cast<uint32_t>((static_cast<uint64_t>(value) * maxBrightness + 127) / 0xFF));
+ }
+ 
+-static void set(std::string path, int value) {
+-    set(path, std::to_string(value));
++static void setChannel(const char* ledDir, uint32_t value) {
++    set(std::string(ledDir) + LED_TRIGGER, "none");
++    set(std::string(ledDir) + LED_BRIGHTNESS, std::to_string(scaleBrightness(ledDir, value)));
+ }
+ 
+-int getBatteryStatus()
+-{
+-    int err;
++static void setRgbColor(uint32_t argb) {
++    std::lock_guard<std::mutex> lock(gLock);
+ 
+-    char status_str[16];
+-    int capacity = 0;
++    uint32_t alpha = (argb >> 24) & 0xFF;
++    uint32_t red   = (argb >> 16) & 0xFF;
++    uint32_t green = (argb >> 8)  & 0xFF;
++    uint32_t blue  =  argb        & 0xFF;
+ 
+-    err = readStr(BATTERY_STATUS_FILE, status_str, sizeof(status_str));
+-    if (err <= 0) {
+-        LOG(WARNING) << "failed to read battery status: " << err;
+-        return BATTERY_UNKNOWN;
++    if (argb == 0) {
++        red = green = blue = 0;
++    } else if (alpha > 0 && alpha < 0xFF) {
++        red   = red   * alpha / 0xFF;
++        green = green * alpha / 0xFF;
++        blue  = blue  * alpha / 0xFF;
+     }
+ 
+-    capacity = get(BATTERY_CAPACITY);
+-
+-    if (0 == strncmp(status_str, BATTERY_STATUS_FULL, 4)) {
+-            return BATTERY_FULL;
+-        }
+-
+-    if (0 == strncmp(status_str, BATTERY_STATUS_DISCHARGING, 11)) {
+-            return BATTERY_FREE;
+-        }
+-
+-    if (0 == strncmp(status_str, BATTERY_STATUS_CHARGING, 8)) {
+-        if (capacity < 90) {
+-            return BATTERY_CHARGING;
+-        } else {
+-            return BATTERY_FULL;
+-        }
+-    } else {
+-        if (capacity < 10) {
+-            return BATTERY_LOW;
+-        } else {
+-            return BATTERY_FREE;
+-        }
+-    }
+-}
+-
+-static void handleNotification(int id, const HwLightState& state) {
+-
+-    uint32_t brightness = (state.color >> 24) & 0xFF;
+-
+-    if (brightness == 0)
+-        brightness = 0xFF;
+-
+-    uint32_t red = ((state.color >> 16) & 0xFF) * brightness / 0xFF;
+-    uint32_t green = ((state.color >> 8) & 0xFF) * brightness / 0xFF;
+-    uint32_t blue = (state.color & 0xFF) * brightness / 0xFF;
+-
+-    switch (state.flashMode) {
+-        case FlashMode::HARDWARE:
+-            /* Enable breathing */
+-            if (!!red)
+-                set(RED_LED LED_BREATH, 1);
+-
+-            if (!!green)
+-                set(GREEN_LED LED_BREATH, 1);
+-
+-            if (!!blue)
+-                set(BLUE_LED LED_BREATH, 1);
+-            break;
+-        case FlashMode::TIMED:
+-            /* Enable blinking */
+-            if (!!red) {
+-                set(RED_LED LED_DELAY_ON, state.flashOnMs);
+-                set(RED_LED LED_DELAY_OFF, state.flashOffMs);
+-            }
+-
+-            if (!!green) {
+-                set(GREEN_LED LED_DELAY_ON, state.flashOnMs);
+-                set(GREEN_LED LED_DELAY_OFF, state.flashOffMs);
+-            }
+-
+-            if (!!blue) {
+-                set(BLUE_LED LED_DELAY_ON, state.flashOnMs);
+-                set(BLUE_LED LED_DELAY_OFF, state.flashOffMs);
+-            }
+-            break;
+-        case FlashMode::NONE:
+-        default:
+-            int battery_state = getBatteryStatus();
+-            if (id == (int) LightType::BATTERY) {
+-                if (battery_state == BATTERY_CHARGING || battery_state == BATTERY_LOW) {
+-                    set(GREEN_LED LED_BRIGHTNESS, 0);
+-                    set(BLUE_LED LED_BRIGHTNESS, 0);
+-                    set(RED_LED LED_BRIGHTNESS, red);
+-                } else if (battery_state == BATTERY_FULL) {
+-                    set(RED_LED LED_BRIGHTNESS, 0);
+-                    set(BLUE_LED LED_BRIGHTNESS, 0);
+-                    set(GREEN_LED LED_BRIGHTNESS, green);
+-                } else if (battery_state == BATTERY_FREE) {
+-                    set(RED_LED LED_BRIGHTNESS, 0);
+-                    set(GREEN_LED LED_BRIGHTNESS, 0);
+-                    set(BLUE_LED LED_BRIGHTNESS, 0);
+-                }
+-            } else if (id == (int) LightType::NOTIFICATIONS) {
+-                set(GREEN_LED LED_BRIGHTNESS, green);
+-                set(BLUE_LED LED_BRIGHTNESS, blue);
+-                set(RED_LED LED_BRIGHTNESS, red);
+-            }
+-            break;
+-    }
+-    return;
++    setChannel(RED_LED, red);
++    setChannel(GREEN_LED, green);
++    setChannel(BLUE_LED, blue);
+ }
+ 
+-/* Keep sorted in the order of importance. */
+-static std::vector<LightType> backends = {
+-    LightType::ATTENTION,
+-    LightType::BATTERY,
+-    LightType::NOTIFICATIONS,
++static const std::vector<LightType> backends = {
++    LightType::CAMERA,
+ };
+ 
+ }  // anonymous namespace
+@@ -200,34 +98,30 @@ namespace android {
+ namespace hardware {
+ namespace light {
+ 
++Lights::Lights() {
++    setRgbColor(0);
++}
++
+ ndk::ScopedAStatus Lights::setLightState(int id, const HwLightState& state) {
+-    LOG(INFO) << "Lights setting state for id=" << id << " to color " << std::hex << state.color;
+-    switch(id) {
+-        case (int) LightType::ATTENTION:
+-            handleNotification(id, state);
+-            return ndk::ScopedAStatus::ok();
+-        case (int) LightType::BATTERY:
+-            handleNotification(id, state);
+-            return ndk::ScopedAStatus::ok();
+-        case (int) LightType::NOTIFICATIONS:
+-            handleNotification(id, state);
+-            return ndk::ScopedAStatus::ok();
+-        default:
+-            return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++    if (id != static_cast<int>(LightType::CAMERA)) {
++        return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+     }
++
++    LOG(INFO) << "Lights setting camera indicator state to color 0x" << std::hex << state.color;
++    setRgbColor(static_cast<uint32_t>(state.color));
++    return ndk::ScopedAStatus::ok();
+ }
+ 
+ ndk::ScopedAStatus Lights::getLights(std::vector<HwLight>* lights) {
+     LOG(INFO) << "Lights reporting supported lights";
+-    int i = 0;
++    int ordinal = 0;
+ 
+     for (const LightType& backend : backends) {
+         HwLight hwLight;
+-        hwLight.id = (int) backend;
++        hwLight.id = static_cast<int>(backend);
+         hwLight.type = backend;
+-        hwLight.ordinal = i;
++        hwLight.ordinal = ordinal++;
+         lights->push_back(hwLight);
+-        i++;
+     }
+ 
+     return ndk::ScopedAStatus::ok();
+diff --git a/light/Lights.h b/light/Lights.h
+index 7b74bbc..10e1712 100644
+--- a/light/Lights.h
++++ b/light/Lights.h
+@@ -24,6 +24,8 @@ namespace hardware {
+ namespace light {
+ 
+ class Lights : public BnLights {
++  public:
++    Lights();
+     ndk::ScopedAStatus setLightState(int id, const HwLightState& state) override;
+     ndk::ScopedAStatus getLights(std::vector<HwLight>* types) override;
+ };
+diff --git a/overlay/FrameworkResOverlayCommon/res/values/config.xml b/overlay/FrameworkResOverlayCommon/res/values/config.xml
+index 7d07f3d..b671ef4 100644
+--- a/overlay/FrameworkResOverlayCommon/res/values/config.xml
++++ b/overlay/FrameworkResOverlayCommon/res/values/config.xml
+@@ -41,7 +41,7 @@
+     <bool name="config_suspendWhenScreenOffDueToProximity">true</bool>
+ 
+     <!-- Is the notification LED intrusive? Used to decide if there should be a disable option -->
+-    <bool name="config_intrusiveNotificationLed">true</bool>
++    <bool name="config_intrusiveNotificationLed">false</bool>
+ 
+     <!-- Minimum screen brightness setting allowed by power manager.
+          -2 is invalid so setting will resort to int value specified above.
+diff --git a/overlay/LineageSDKCommon/res/values/config.xml b/overlay/LineageSDKCommon/res/values/config.xml
+index 3c751d4..400ea68 100644
+--- a/overlay/LineageSDKCommon/res/values/config.xml
++++ b/overlay/LineageSDKCommon/res/values/config.xml
+@@ -52,5 +52,5 @@
+ 
+          For example, a device with notification and battery lights that supports
+          pulsating and RGB control would set this config to 75. -->
+-    <integer name="config_deviceLightCapabilities">232</integer>
++    <integer name="config_deviceLightCapabilities">0</integer>
+ </resources>
 diff --git a/proprietary-files.txt b/proprietary-files.txt
 index d1c4185..5db171c 100644
 --- a/proprietary-files.txt

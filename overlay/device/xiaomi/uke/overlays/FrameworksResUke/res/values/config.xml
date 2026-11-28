@@ -10,4 +10,10 @@
     <!-- Enable touch-first desktop sessions without automatic desktop-first switching. -->
     <bool name="config_isDesktopModeSupported">true</bool>
     <bool name="config_enableDesktopFirstOnDefaultDisplay">false</bool>
+
+    <!-- Match HyperOS OS4 camera privacy indicator LED (#ff004b00, green=75/255). -->
+    <integer-array name="config_cameraPrivacyLightAlsLuxThresholds" />
+    <array name="config_cameraPrivacyLightColors">
+        <item>#ff004b00</item>
+    </array>
 </resources>
