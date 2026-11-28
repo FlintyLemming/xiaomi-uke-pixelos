@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: 2026 Xiaomi Pad 7 contributors
+// SPDX-License-Identifier: Apache-2.0
+
+genrule {
+    name: "uke_regulatory_res_zip",
+    srcs: [":uke_stock_settings_rro_apk"],
+    out: ["uke_regulatory_res.zip"],
+    tools: ["zip2zip"],
+    cmd: "$(location zip2zip) -t -i $(in) -o $(out) " +
+        "res/drawable-xhdpi-v4/credentials_image_2410crp4cc.png:drawable-xhdpi/regulatory_info.png " +
+        "res/drawable-xxhdpi-v4/credentials_image_2410crp4cc.png:drawable-xxhdpi/regulatory_info.png " +
+        "res/drawable-xxxhdpi-v4/credentials_image_2410crp4cc.png:drawable-xxxhdpi/regulatory_info.png " +
+        "res/drawable-night-xhdpi-v8/credentials_image_2410crp4cc.png:drawable-night-xhdpi/regulatory_info.png " +
+        "res/drawable-night-xxhdpi-v8/credentials_image_2410crp4cc.png:drawable-night-xxhdpi/regulatory_info.png " +
+        "res/drawable-night-xxxhdpi-v8/credentials_image_2410crp4cc.png:drawable-night-xxxhdpi/regulatory_info.png",
+}
+
+runtime_resource_overlay {
+    name: "SettingsResUke",
+    product_specific: true,
+    resource_zips: [":uke_regulatory_res_zip"],
+}

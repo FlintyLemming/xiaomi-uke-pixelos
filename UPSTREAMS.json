@@ -106,7 +106,7 @@
       "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke",
       "base_commit": "f00e869c183191a35462e61aefda7f6867b37efe",
       "patch": "patches/device/device__xiaomi__uke.patch",
-      "description": "PixelOS custom_uke product wiring, PixelLauncherResUke Dock animation fix, default auto-rotate, OS4.0.4.0 proprietary lists, system_dlkm install fix, and keyboard/IME/QS tile packages."
+      "description": "PixelOS custom_uke product wiring, PixelLauncherResUke Dock animation fix, SettingsResUke CN 2410CRP4CC light/dark regulatory labels overlay (extracted via Soong zip2zip), default auto-rotate, OS4.0.4.0 proprietary lists, system_dlkm install fix, and keyboard/IME/QS tile packages."
     },
     {
       "path": "device/xiaomi/sm8635-common",

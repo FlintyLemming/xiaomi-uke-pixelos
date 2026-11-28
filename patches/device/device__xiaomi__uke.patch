@@ -1,3 +1,15 @@
+diff --git a/Android.bp b/Android.bp
+index cdaa513..bf2fc6f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -5,4 +5,7 @@
+ //
+ 
+ soong_namespace {
++    imports: [
++        "vendor/xiaomi/uke",
++    ],
+ }
 diff --git a/Android.mk b/Android.mk
 index 54dacec..a58d027 100644
 --- a/Android.mk
@@ -47,10 +59,10 @@ index df916e6..6245391 100644
 -    $(LOCAL_DIR)/lineage_uke.mk
 +    $(LOCAL_DIR)/custom_uke.mk
 diff --git a/device.mk b/device.mk
-index 7eab09f..9cb3c30 100644
+index 7eab09f..41712d3 100644
 --- a/device.mk
 +++ b/device.mk
-@@ -8,11 +8,14 @@ DEVICE_PATH := device/xiaomi/uke
+@@ -8,12 +8,16 @@ DEVICE_PATH := device/xiaomi/uke
  KERNEL_PATH := $(DEVICE_PATH)-kernel
  
  # Inherit from the common OEM chipset makefile.
@@ -61,11 +73,14 @@ index 7eab09f..9cb3c30 100644
  # Overlays
  PRODUCT_PACKAGES += \
      FrameworksResUke \
+-    SettingsProviderResUke
 +    PixelLauncherResUke \
-     SettingsProviderResUke
++    SettingsProviderResUke \
++    SettingsResUke
  
  # Soong namespaces
-@@ -21,3 +24,27 @@ PRODUCT_SOONG_NAMESPACES += \
+ PRODUCT_SOONG_NAMESPACES += \
+@@ -21,3 +25,27 @@ PRODUCT_SOONG_NAMESPACES += \
  
  # Inherit the proprietary files
  $(call inherit-product, vendor/xiaomi/uke/uke-vendor.mk)
@@ -106,7 +121,7 @@ index 001799b..6f2ac15 100644
 +    <bool name="def_accelerometer_rotation">true</bool>
  </resources>
 diff --git a/proprietary-files.txt b/proprietary-files.txt
-index 957e7db..e8f42c1 100644
+index 957e7db..ecf5d01 100644
 --- a/proprietary-files.txt
 +++ b/proprietary-files.txt
 @@ -1,5 +1,5 @@
@@ -128,6 +143,13 @@ index 957e7db..e8f42c1 100644
  odm/etc/camera/xiaomi/watermark/ic_cv_film_logo.png
  odm/etc/camera/xiaomi/watermark/ic_cv_logo.png
  odm/etc/camera/xiaomi/watermark/ic_cv_logo_p3.png
+@@ -1107,3 +1103,6 @@ odm/firmware/o82_nova_thp_config.ini
+ odm/firmware/o82_nova_tm_thp_config.ini
+ odm/firmware/palm_check.tflite
+ odm/firmware/water_check.tflite
++
++# Regulatory labels (extracted for Soong zip2zip only; never installed directly)
++product/overlay/SettingsRroDeviceTypeOverlay.apk;EXTRACT_ONLY;FILEGROUP=uke_stock_settings_rro_apk
 diff --git a/proprietary-firmware.txt b/proprietary-firmware.txt
 index 021280e..fadc593 100644
 --- a/proprietary-firmware.txt
