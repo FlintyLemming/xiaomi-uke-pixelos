@@ -82,7 +82,7 @@
       "upstream": "https://github.com/LineageOS/android_packages_apps_Aperture",
       "base_commit": "ffb5dc66806182415dae582adee639f4398a313c",
       "patch": "patches/platform/packages__apps__Aperture.patch",
-      "description": "Compensate UI and leveler rotation for display rotation on large-screen and multi-window displays, add an adaptive landscape right-rail camera layout with live orientation switching and WindowInsets handling, enable seamless display rotation with auto-rotate UI compensation debounce, and avoid CameraX CameraGraph teardown/rebind on ViewPort.FIT resize via ApertureCameraController."
+      "description": "Compensate UI and leveler rotation for display rotation on large-screen and multi-window displays, add an adaptive landscape right-rail camera layout with live orientation switching and WindowInsets handling, enable seamless display rotation with auto-rotate UI compensation debounce, avoid CameraX CameraGraph teardown/rebind on ViewPort.FIT resize via ApertureCameraController, and animate camera controls smoothly across 90/180/270-degree rotations using pre-draw FLIP and squircle-perimeter orbital transitions."
     },
     {
       "path": "packages/apps/Settings",

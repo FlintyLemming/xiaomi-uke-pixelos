@@ -129,7 +129,7 @@ index 0000000..740b7c7
 +    }
 +}
 diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
-index 5d3c6fa..d3f57fc 100644
+index 5d3c6fa..bf04ee8 100644
 --- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
 +++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
 @@ -9,12 +9,13 @@ import android.animation.ValueAnimator
@@ -183,7 +183,15 @@ index 5d3c6fa..d3f57fc 100644
  import androidx.lifecycle.Lifecycle
  import androidx.lifecycle.lifecycleScope
  import androidx.lifecycle.repeatOnLifecycle
-@@ -170,8 +176,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -131,6 +137,7 @@ import org.lineageos.aperture.ui.views.IslandView
+ import org.lineageos.aperture.ui.views.LensSelectorLayout
+ import org.lineageos.aperture.ui.views.LevelerView
+ import org.lineageos.aperture.ui.views.PreviewBlurView
++import org.lineageos.aperture.ui.views.RotationTransitionController
+ import org.lineageos.aperture.ui.views.VerticalSlider
+ import org.lineageos.aperture.utils.ExifUtils
+ import org.lineageos.aperture.utils.GoogleLensUtils
+@@ -170,8 +177,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
      private val micButton by lazy { findViewById<Button>(R.id.micButton) }
      private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
@@ -194,7 +202,7 @@ index 5d3c6fa..d3f57fc 100644
      private val secondaryBottomBarLayout by lazy { findViewById<ConstraintLayout>(R.id.secondaryBottomBarLayout) }
      private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
      private val settingsButton by lazy { findViewById<Button>(R.id.settingsButton) }
-@@ -186,8 +194,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -186,8 +195,40 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      private val zoomLevel by lazy { findViewById<HorizontalSlider>(R.id.zoomLevel) }
  
      // System services
@@ -207,6 +215,7 @@ index 5d3c6fa..d3f57fc 100644
 +        override fun onDisplayChanged(displayId: Int) {
 +            val currentDisplay = ContextCompat.getDisplayOrDefault(this@CameraActivity)
 +            if (displayId == currentDisplay.displayId) {
++                rotationTransitionController.onDisplayRotationChanged(currentDisplay.rotation)
 +                updateDisplayRotation(currentDisplay.rotation)
 +            }
 +        }
@@ -215,10 +224,26 @@ index 5d3c6fa..d3f57fc 100644
 +    private var isLandscapeLayout = false
 +    private var latestInsets = Insets.NONE
 +
++    private val rotationTransitionController by lazy {
++        RotationTransitionController(
++            root = mainLayout,
++            displayRotationProvider = { ContextCompat.getDisplayOrDefault(this).rotation },
++            isLandscapeProvider = { isLandscapeLayout },
++            isInMultiWindowProvider = { isInMultiWindowMode },
++            preLayoutSync = { cameraModeSelectorLayout.syncHighlightImmediately() },
++            animatedTargetsProvider = { buildRotationAnimatedTargets() },
++            fadeInViewsProvider = { listOf(secondaryBottomBarDivider) },
++            fadeBackgroundViewsProvider = { listOf(secondaryTopBarLayout) },
++            onTransitionActiveChanged = { active ->
++                lensSelectorLayout.suppressButtonRotationUpdates = active
++            },
++        )
++    }
++
      /**
       * The currently shown URI.
       */
-@@ -215,15 +238,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -215,15 +256,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                  e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float
              ): Boolean {
                  return e1?.let {
@@ -254,7 +279,7 @@ index 5d3c6fa..d3f57fc 100644
                          }
                      }
                      true
-@@ -294,9 +328,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -294,9 +346,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
  
      private val forceTorchSnackbar by lazy {
          Snackbar.make(
@@ -265,7 +290,7 @@ index 5d3c6fa..d3f57fc 100644
              .setAction(android.R.string.ok) {
                  viewModel.setForceModeHelpShown(true)
              }
-@@ -369,6 +402,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -369,6 +420,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          // Enable edge-to-edge
          enableEdgeToEdge()
  
@@ -277,7 +302,7 @@ index 5d3c6fa..d3f57fc 100644
          // Hide the status bars
          window.updateBarsVisibility(
              WindowInsetsControllerCompat.BEHAVIOR_DEFAULT,
-@@ -383,9 +421,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -383,9 +439,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
              && keyguardManager.isKeyguardLocked
          ) {
              setShowWhenLocked(true)
@@ -287,7 +312,7 @@ index 5d3c6fa..d3f57fc 100644
          }
  
          // Register shortcuts
-@@ -412,23 +447,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -412,23 +465,27 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
  
          // Setup window insets
          ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { _, windowInsets ->
@@ -323,11 +348,12 @@ index 5d3c6fa..d3f57fc 100644
  
 +        // Apply initial orientation layout before first frame
 +        applyLayoutOrientation(isLandscape(resources.configuration), force = true)
++        rotationTransitionController.attach()
 +
          // Set secondary top bar button callbacks
          aspectRatioButton.setOnClickListener { viewModel.cyclePhotoAspectRatio() }
          videoQualityButton.setOnClickListener { viewModel.cycleVideoQuality() }
-@@ -632,6 +670,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -632,7 +689,28 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          }
      }
  
@@ -339,19 +365,24 @@ index 5d3c6fa..d3f57fc 100644
 +
 +    override fun onStop() {
 +        displayManager.unregisterDisplayListener(displayListener)
++        rotationTransitionController.onStop()
 +        super.onStop()
 +    }
 +
 +    override fun onConfigurationChanged(newConfig: Configuration) {
 +        super.onConfigurationChanged(newConfig)
++        rotationTransitionController.prepareForRotation()
 +        updateDisplayRotation()
 +        applyLayoutOrientation(isLandscape(newConfig))
 +    }
 +
      override fun onDestroy() {
++        rotationTransitionController.detach()
++
          // Detach CameraController from ScreenFlashView
          screenFlashView.setController(null)
-@@ -642,6 +697,294 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+ 
+@@ -642,6 +720,350 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          super.onDestroy()
      }
  
@@ -636,6 +667,62 @@ index 5d3c6fa..d3f57fc 100644
 +        }
 +    }
 +
++    private fun buildRotationAnimatedTargets(): List<RotationTransitionController.AnimatedTarget> {
++        val iconRotation = { viewModel.screenRotation.value.compensationValue.toFloat() }
++        val targets = mutableListOf(
++            RotationTransitionController.AnimatedTarget(proButton, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(googleLensButton, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(flashButton, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(galleryButtonCardView, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(shutterButton, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(flipCameraButton, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(videoRecordingStateButton, restingRotation = iconRotation),
++            RotationTransitionController.AnimatedTarget(
++                islandView,
++                restingTranslationX = { islandView.restingTranslationX },
++                restingTranslationY = { islandView.restingTranslationY },
++                restingRotation = iconRotation,
++            ),
++            RotationTransitionController.AnimatedTarget(zoomLevel),
++            RotationTransitionController.AnimatedTarget(exposureLevel),
++            RotationTransitionController.AnimatedTarget(
++                cameraModeSelectorLayout.highlightView,
++                restingTranslationX = { cameraModeSelectorLayout.highlightRestingTranslationX },
++                restingTranslationY = { cameraModeSelectorLayout.highlightRestingTranslationY },
++            ),
++            RotationTransitionController.AnimatedTarget(cameraModeSelectorLayout.videoDurationView),
++        )
++
++        lensSelectorLayout.children.forEach { button ->
++            targets.add(
++                RotationTransitionController.AnimatedTarget(button, restingRotation = iconRotation)
++            )
++        }
++
++        cameraModeSelectorLayout.modeButtons.forEach { button ->
++            targets.add(
++                RotationTransitionController.AnimatedTarget(
++                    button,
++                    dipAlphaMidFlight = { button.isEnabled },
++                )
++            )
++        }
++
++        (secondaryTopBarLayout.getChildAt(0) as? ViewGroup)?.children?.forEach { child ->
++            if (child is Button) {
++                targets.add(RotationTransitionController.AnimatedTarget(child))
++            }
++        }
++
++        capturePreviewLayout.animatableButtons.forEach { button ->
++            targets.add(
++                RotationTransitionController.AnimatedTarget(button, restingRotation = iconRotation)
++            )
++        }
++
++        return targets
++    }
++
 +    private fun updateDisplayRotation(
 +        rotation: Int = ContextCompat.getDisplayOrDefault(this).rotation,
 +    ) {
@@ -646,7 +733,7 @@ index 5d3c6fa..d3f57fc 100644
      override fun onKeyDown(keyCode: Int, event: KeyEvent?) = when (capturePreviewLayout.isVisible) {
          true -> super.onKeyDown(keyCode, event)
          false -> handleHardwareKeyDown(keyCode, event) ?: super.onKeyDown(keyCode, event)
-@@ -665,6 +1008,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -665,6 +1087,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                      is Event.NoCamera -> noCamera()
  
                      is Event.ShowForceTorchHelp -> if (!forceTorchSnackbar.isShownOrQueued) {
@@ -656,15 +743,58 @@ index 5d3c6fa..d3f57fc 100644
                          forceTorchSnackbar.show()
                      }
  
-@@ -936,6 +1282,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
-                 galleryButtonCardView.smoothRotate(compensationValue)
-                 shutterButton.smoothRotate(compensationValue)
-                 flipCameraButton.smoothRotate(compensationValue)
-+                videoRecordingStateButton.smoothRotate(compensationValue)
+@@ -898,8 +1323,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                 exposureLevel.screenRotation = screenRotation
+                 zoomLevel.screenRotation = screenRotation
  
-                 // Rotate capture preview
-                 capturePreviewLayout.setScreenRotation(screenRotation)
-@@ -1062,15 +1409,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
++                val transitionActive = rotationTransitionController.isTransitionPendingOrRunning
++
+                 // Rotate info chip
+-                islandView.setScreenRotation(screenRotation)
++                islandView.setScreenRotation(screenRotation, applyTransform = !transitionActive)
+ 
+                 // Rotate secondary top bar buttons
+                 ConstraintLayout::class.safeCast(
+@@ -927,18 +1354,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                     }
+                 }
+ 
+-                // Rotate secondary bottom bar buttons
+-                proButton.smoothRotate(compensationValue)
+-                lensSelectorLayout.setScreenRotation(screenRotation)
+-                flashButton.smoothRotate(compensationValue)
+-
+-                // Rotate primary bar buttons
+-                galleryButtonCardView.smoothRotate(compensationValue)
+-                shutterButton.smoothRotate(compensationValue)
+-                flipCameraButton.smoothRotate(compensationValue)
+-
+-                // Rotate capture preview
+-                capturePreviewLayout.setScreenRotation(screenRotation)
++                if (transitionActive) {
++                    lensSelectorLayout.setScreenRotation(screenRotation, applyRotation = false)
++                    capturePreviewLayout.setScreenRotation(screenRotation, applyRotation = false)
++                    rotationTransitionController.onScreenRotationChanged()
++                } else {
++                    // Rotate secondary bottom bar buttons
++                    proButton.smoothRotate(compensationValue)
++                    googleLensButton.smoothRotate(compensationValue)
++                    lensSelectorLayout.setScreenRotation(screenRotation)
++                    flashButton.smoothRotate(compensationValue)
++
++                    // Rotate primary bar buttons
++                    galleryButtonCardView.smoothRotate(compensationValue)
++                    shutterButton.smoothRotate(compensationValue)
++                    flipCameraButton.smoothRotate(compensationValue)
++                    videoRecordingStateButton.smoothRotate(compensationValue)
++
++                    // Rotate capture preview
++                    capturePreviewLayout.setScreenRotation(screenRotation)
++                }
+ 
+                 // Rotate count down view
+                 countDownView.setScreenRotation(screenRotation)
+@@ -1062,15 +1497,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
              viewModel.thermalStatus.collectLatest { thermalStatus ->
                  val showSnackBar = { stringId: Int ->
                      Snackbar.make(
@@ -687,7 +817,7 @@ index 5d3c6fa..d3f57fc 100644
                  }
  
                  when (thermalStatus) {
-@@ -1121,9 +1470,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -1121,9 +1558,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                  when (tapToFocusInfoState.focusState) {
                      CameraController.TAP_TO_FOCUS_STARTED -> {
                          viewFinderFocus.x =
@@ -699,7 +829,7 @@ index 5d3c6fa..d3f57fc 100644
                          viewFinderFocus.isVisible = true
                          handler.removeMessages(MSG_HIDE_FOCUS_RING)
                          ValueAnimator.ofInt(0.px, 8.px).apply {
-@@ -1906,9 +2255,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -1906,9 +2343,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          val previousCameraState = viewModel.cameraState.value
          viewModel.cameraState.value = CameraState.COUNTDOWN
  
@@ -742,13 +872,14 @@ index 94be134..b60afff 100644
           * Returns an angle in the range [-360°, 360°] in the same quadrant.
           */
 diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt b/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt
-index a32f3df..1f7f335 100644
+index a32f3df..3643107 100644
 --- a/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt
 +++ b/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt
-@@ -9,11 +9,14 @@ import android.animation.ValueAnimator
+@@ -9,11 +9,15 @@ import android.animation.ValueAnimator
  import android.content.Context
  import android.util.AttributeSet
  import android.view.LayoutInflater
++import android.view.View
 +import android.view.ViewGroup
  import android.widget.FrameLayout
  import android.widget.LinearLayout
@@ -761,7 +892,7 @@ index a32f3df..1f7f335 100644
  import com.google.android.material.button.MaterialButton
  import org.lineageos.aperture.R
  import org.lineageos.aperture.ext.px
-@@ -26,6 +29,9 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
+@@ -26,6 +30,9 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
      context: Context, attrs: AttributeSet? = null
  ) : FrameLayout(context, attrs) {
      // Views
@@ -771,7 +902,7 @@ index a32f3df..1f7f335 100644
      private val cameraModeButtonsLinearLayout by lazy { findViewById<LinearLayout>(R.id.cameraModeButtonsLinearLayout) }
      private val cameraModeHighlightButton by lazy { findViewById<MaterialButton>(R.id.cameraModeHighlightButton) }
      private val videoDurationButton by lazy { findViewById<MaterialButton>(R.id.videoDurationButton) }
-@@ -34,6 +40,11 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
+@@ -34,10 +41,34 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
      private val layoutInflater by lazy { context.getSystemService(LayoutInflater::class.java) }
  
      private val cameraToButton = mutableMapOf<CameraMode, MaterialButton>()
@@ -783,7 +914,30 @@ index a32f3df..1f7f335 100644
  
      private var inSingleCaptureMode = false
      private var cameraState = CameraState.IDLE
-@@ -61,36 +72,130 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
+ 
++    val modeButtons: Collection<View>
++        get() = cameraToButton.values
++
++    val highlightView: View
++        get() = cameraModeHighlightButton
++
++    val videoDurationView: View
++        get() = videoDurationButton
++
++    var highlightRestingTranslationX: Float = 0f
++        private set
++
++    var highlightRestingTranslationY: Float = 0f
++        private set
++
++    private val syncHighlightRunnable = Runnable {
++        updateHighlight(animate = false)
++    }
++
+     var onModeSelectedCallback: (cameraMode: CameraMode) -> Unit = {}
+ 
+     init {
+@@ -61,36 +92,178 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
                  cameraModeButtonsLinearLayout.addView(it)
              }
          }
@@ -792,9 +946,54 @@ index a32f3df..1f7f335 100644
 +            if (!highlightInitialized ||
 +                left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom
 +            ) {
-+                post { updateHighlight(animate = false) }
++                removeCallbacks(syncHighlightRunnable)
++                post(syncHighlightRunnable)
 +            }
 +        }
++    }
++
++    fun syncHighlightImmediately(): Boolean {
++        removeCallbacks(syncHighlightRunnable)
++
++        val cameraMode = currentCameraMode ?: return false
++        val currentCameraModeButton = cameraToButton[cameraMode] ?: return false
++
++        if (!cameraModeButtonsLinearLayout.isLaidOut ||
++            currentCameraModeButton.width == 0 ||
++            currentCameraModeButton.height == 0
++        ) {
++            return false
++        }
++
++        highlightAnimators.forEach { it.cancel() }
++        highlightAnimators.clear()
++
++        val targetX = (cameraModeButtonsLinearLayout.left + currentCameraModeButton.left).toFloat()
++        val targetY = (cameraModeButtonsLinearLayout.top + currentCameraModeButton.top).toFloat()
++        val targetWidth = currentCameraModeButton.width
++        val targetHeight = currentCameraModeButton.height
++
++        highlightInitialized = true
++        val needsRelayout = cameraModeHighlightButton.layoutParams.width != targetWidth ||
++            cameraModeHighlightButton.layoutParams.height != targetHeight ||
++            cameraModeHighlightButton.width != targetWidth ||
++            cameraModeHighlightButton.height != targetHeight
++
++        if (cameraModeHighlightButton.layoutParams.width != targetWidth ||
++            cameraModeHighlightButton.layoutParams.height != targetHeight
++        ) {
++            cameraModeHighlightButton.updateLayoutParams {
++                width = targetWidth
++                height = targetHeight
++            }
++        }
++
++        highlightRestingTranslationX = targetX - cameraModeHighlightButton.left
++        highlightRestingTranslationY = targetY - cameraModeHighlightButton.top
++        cameraModeHighlightButton.translationX = highlightRestingTranslationX
++        cameraModeHighlightButton.translationY = highlightRestingTranslationY
++
++        return needsRelayout
 +    }
 +
 +    fun setOrientation(orientation: Int) {
@@ -875,6 +1074,9 @@ index a32f3df..1f7f335 100644
 +        val targetWidth = currentCameraModeButton.width
 +        val targetHeight = currentCameraModeButton.height
 +
++        highlightRestingTranslationX = targetX - cameraModeHighlightButton.left
++        highlightRestingTranslationY = targetY - cameraModeHighlightButton.top
++
 +        if (!animate || !highlightInitialized) {
 +            highlightInitialized = true
 +            cameraModeHighlightButton.x = targetX
@@ -933,10 +1135,15 @@ index a32f3df..1f7f335 100644
  
      fun setInSingleCaptureMode(inSingleCaptureMode: Boolean) {
 diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt b/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt
-index 344ba35..f917b4b 100644
+index 344ba35..d9f2010 100644
 --- a/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt
 +++ b/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt
-@@ -14,10 +14,12 @@ import android.widget.ImageButton
+@@ -10,14 +10,17 @@ import android.graphics.BitmapFactory
+ import android.net.Uri
+ import android.util.AttributeSet
+ import android.util.Log
++import android.view.View
+ import android.widget.ImageButton
  import android.widget.ImageView
  import androidx.constraintlayout.widget.ConstraintLayout
  import androidx.core.view.isVisible
@@ -949,7 +1156,7 @@ index 344ba35..f917b4b 100644
  import org.lineageos.aperture.ext.smoothRotate
  import org.lineageos.aperture.models.MediaType
  import org.lineageos.aperture.models.Rotation
-@@ -36,6 +38,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
+@@ -36,6 +39,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
  
      private var exoPlayer: ExoPlayer? = null
  
@@ -958,7 +1165,31 @@ index 344ba35..f917b4b 100644
      private val cancelButton by lazy { findViewById<ImageButton>(R.id.cancelButton) }
      private val confirmButton by lazy { findViewById<ImageButton>(R.id.confirmButton) }
      private val imageView by lazy { findViewById<ImageView>(R.id.imageView) }
-@@ -97,6 +101,50 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
+@@ -49,6 +54,9 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
+ 
+     private var screenRotation = Rotation.ROTATION_0
+ 
++    val animatableButtons: List<View>
++        get() = listOf(cancelButton, confirmButton)
++
+     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+         super.onLayout(changed, left, top, right, bottom)
+ 
+@@ -88,15 +96,63 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
+         startPreview()
+     }
+ 
+-    fun setScreenRotation(screenRotation: Rotation) {
++    fun setScreenRotation(screenRotation: Rotation, applyRotation: Boolean = true) {
+         this.screenRotation = screenRotation
+ 
++        if (!applyRotation) {
++            return
++        }
++
+         val compensationValue = screenRotation.compensationValue.toFloat()
+ 
+         cancelButton.smoothRotate(compensationValue)
          confirmButton.smoothRotate(compensationValue)
      }
  
@@ -1009,6 +1240,103 @@ index 344ba35..f917b4b 100644
      private fun startPreview() {
          assert((uri == null) != (photoInputStream == null)) {
              "Expected uri or photoInputStream, not both."
+diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/IslandView.kt b/app/src/main/java/org/lineageos/aperture/ui/views/IslandView.kt
+index 3930c84..cb48fd2 100644
+--- a/app/src/main/java/org/lineageos/aperture/ui/views/IslandView.kt
++++ b/app/src/main/java/org/lineageos/aperture/ui/views/IslandView.kt
+@@ -44,6 +44,12 @@ class IslandView @JvmOverloads constructor(
+ 
+     private var screenRotation = Rotation.ROTATION_0
+ 
++    var restingTranslationX: Float = 0f
++        private set
++
++    var restingTranslationY: Float = 0f
++        private set
++
+     private val lastVisibilityState = AtomicBoolean(false)
+ 
+     // RecyclerView
+@@ -158,7 +164,7 @@ class IslandView @JvmOverloads constructor(
+         }
+     }
+ 
+-    fun setScreenRotation(screenRotation: Rotation) {
++    fun setScreenRotation(screenRotation: Rotation, applyTransform: Boolean = true) {
+         this.screenRotation = screenRotation
+ 
+         val compensationValue = screenRotation.compensationValue.toFloat()
+@@ -180,23 +186,27 @@ class IslandView @JvmOverloads constructor(
+             }
+         }
+ 
+-        rotation = compensationValue
+-
+         measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+ 
+-        translationX = when (screenRotation) {
++        restingTranslationX = when (screenRotation) {
+             Rotation.ROTATION_0,
+             Rotation.ROTATION_180 -> 0F
+ 
+             Rotation.ROTATION_90 -> -((measuredWidth - measuredHeight) / 2).toFloat()
+             Rotation.ROTATION_270 -> ((measuredWidth - measuredHeight) / 2).toFloat()
+         }
+-        translationY = when (screenRotation) {
++        restingTranslationY = when (screenRotation) {
+             Rotation.ROTATION_0,
+             Rotation.ROTATION_180 -> 0F
+ 
+             Rotation.ROTATION_90,
+             Rotation.ROTATION_270 -> -((measuredHeight - measuredWidth) / 2).toFloat()
+         }
++
++        if (applyTransform) {
++            rotation = compensationValue
++            translationX = restingTranslationX
++            translationY = restingTranslationY
++        }
+     }
+ }
+diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/LensSelectorLayout.kt b/app/src/main/java/org/lineageos/aperture/ui/views/LensSelectorLayout.kt
+index c15c0b3..7f56a51 100644
+--- a/app/src/main/java/org/lineageos/aperture/ui/views/LensSelectorLayout.kt
++++ b/app/src/main/java/org/lineageos/aperture/ui/views/LensSelectorLayout.kt
+@@ -39,6 +39,8 @@ class LensSelectorLayout @JvmOverloads constructor(
+ 
+     private var screenRotation = Rotation.ROTATION_0
+ 
++    var suppressButtonRotationUpdates = false
++
+     var onCameraChangeCallback: (camera: Camera) -> Unit = {}
+     var onZoomRatioChangeCallback: (zoomRatio: Float) -> Unit = {}
+     var onResetZoomRatioCallback: () -> Unit = {}
+@@ -104,9 +106,13 @@ class LensSelectorLayout @JvmOverloads constructor(
+         }
+     }
+ 
+-    fun setScreenRotation(screenRotation: Rotation) {
++    fun setScreenRotation(screenRotation: Rotation, applyRotation: Boolean = true) {
+         this.screenRotation = screenRotation
+ 
++        if (!applyRotation) {
++            return
++        }
++
+         val rotation = screenRotation.compensationValue.toFloat()
+ 
+         for (button in buttonToApproximateZoomRatio.keys) {
+@@ -161,7 +167,9 @@ class LensSelectorLayout @JvmOverloads constructor(
+         } else {
+             formattedZoomRatio
+         }
+-        button.rotation = screenRotation.compensationValue.toFloat()
++        if (!suppressButtonRotationUpdates) {
++            button.rotation = screenRotation.compensationValue.toFloat()
++        }
+     }
+ 
+     private fun formatZoomRatio(zoomRatio: Float): String =
 diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt b/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
 index a4a9d09..32b83f2 100644
 --- a/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
@@ -1043,6 +1371,837 @@ index a4a9d09..32b83f2 100644
                  drawLevelLine(canvas, radians)
              }
          }
+diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/RotationTransitionController.kt b/app/src/main/java/org/lineageos/aperture/ui/views/RotationTransitionController.kt
+new file mode 100644
+index 0000000..f499f9e
+--- /dev/null
++++ b/app/src/main/java/org/lineageos/aperture/ui/views/RotationTransitionController.kt
+@@ -0,0 +1,825 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.aperture.ui.views
++
++import android.animation.Animator
++import android.animation.AnimatorListenerAdapter
++import android.animation.ValueAnimator
++import android.graphics.drawable.Drawable
++import android.util.Log
++import android.view.Surface
++import android.view.View
++import android.view.ViewGroup
++import android.view.ViewTreeObserver
++import android.view.animation.PathInterpolator
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.atan2
++import kotlin.math.cos
++import kotlin.math.hypot
++import kotlin.math.max
++import kotlin.math.pow
++import kotlin.math.roundToInt
++import kotlin.math.sin
++
++/**
++ * Coordinates FLIP (First-Last-Invert-Play) rotation transitions for Aperture's UI controls
++ * across arbitrary display rotations (90掳, 180掳, 270掳) without touching the viewfinder surface.
++ *
++ * Before the first frame of a new rotation is drawn, every tracked control is inverted in
++ * [ViewTreeObserver.OnPreDrawListener] back to its exact pre-rotation physical screen position
++ * and orientation, then animated smoothly into its new resting layout position.
++ *
++ * For cross-screen transitions (such as 90掳 鈫?270掳, 0掳 鈫?180掳, 0掳 鈫?270掳, 90掳 鈫?180掳 where
++ * controls relocate to the opposite edge of the display), elliptical orbital interpolation keeps
++ * every control in its own lane around the perimeter instead of collapsing through the center of
++ * the viewfinder.
++ */
++class RotationTransitionController(
++    private val root: ViewGroup,
++    private val displayRotationProvider: () -> Int,
++    private val isLandscapeProvider: () -> Boolean,
++    private val isInMultiWindowProvider: () -> Boolean,
++    private val preLayoutSync: () -> Boolean,
++    private val animatedTargetsProvider: () -> List<AnimatedTarget>,
++    private val fadeInViewsProvider: () -> List<View>,
++    private val fadeBackgroundViewsProvider: () -> List<View>,
++    private val onTransitionActiveChanged: (Boolean) -> Unit = {},
++) {
++    data class AnimatedTarget(
++        val view: View,
++        val restingTranslationX: () -> Float = { 0f },
++        val restingTranslationY: () -> Float = { 0f },
++        val restingRotation: () -> Float = { 0f },
++        val dipAlphaMidFlight: () -> Boolean = { false },
++    )
++
++    private data class ViewSnapshot(
++        val centerX: Float,
++        val centerY: Float,
++        val rotation: Float,
++    )
++
++    private data class SceneSnapshot(
++        val rotation: Int,
++        val rootWidth: Int,
++        val rootHeight: Int,
++        val isLandscape: Boolean,
++        val views: Map<View, ViewSnapshot>,
++    )
++
++    private data class ClipState(
++        val clipChildren: Boolean,
++        val clipToPadding: Boolean,
++    )
++
++    private data class OrbitalPath(
++        val cx: Float,
++        val cy: Float,
++        val rx: Float,
++        val ry: Float,
++        val rStart: Float,
++        val rEnd: Float,
++        val angleStart: Float,
++        val angleSweep: Float,
++        val restingCenterX: Float,
++        val restingCenterY: Float,
++    )
++
++    private data class ViewTrack(
++        val target: AnimatedTarget,
++        var posStartProgress: Float,
++        var startTx: Float,
++        var startTy: Float,
++        var endTx: Float,
++        var endTy: Float,
++        var orbitalPath: OrbitalPath?,
++        var rotStartProgress: Float,
++        var rotStartValue: Float,
++        var rotSweep: Float,
++        var endRotation: Float,
++        val dipAlphaMidFlight: Boolean,
++    )
++
++    private data class BackgroundFadeTrack(
++        val view: View,
++        val drawable: Drawable,
++        val targetAlpha: Int,
++    )
++
++    private var attached = false
++    private var initialized = false
++    private var lastDrawnSnapshot: SceneSnapshot? = null
++    private var pendingSnapshot: SceneSnapshot? = null
++
++    private var activeAnimator: ValueAnimator? = null
++    private var cancelingForReentry = false
++    private var lastEasedProgress = 0f
++
++    private val activeTracks = mutableListOf<ViewTrack>()
++    private val activeFadeInViews = mutableListOf<View>()
++    private val activeBackgroundFades = mutableListOf<BackgroundFadeTrack>()
++    private val savedClipStates = LinkedHashMap<ViewGroup, ClipState>()
++
++    private var transitionActive = false
++
++    val isTransitionPendingOrRunning: Boolean
++        get() = pendingSnapshot != null || activeAnimator != null
++
++    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
++        handlePreDraw()
++    }
++
++    fun attach() {
++        if (attached) {
++            return
++        }
++        attached = true
++        root.viewTreeObserver.addOnPreDrawListener(preDrawListener)
++    }
++
++    fun detach() {
++        if (!attached) {
++            return
++        }
++        attached = false
++        if (root.viewTreeObserver.isAlive) {
++            root.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
++        }
++        finishAndResetImmediately()
++        lastDrawnSnapshot = null
++        pendingSnapshot = null
++        initialized = false
++    }
++
++    fun onStop() {
++        pendingSnapshot = null
++        finishAndResetImmediately()
++        lastDrawnSnapshot = null
++        initialized = false
++    }
++
++    /**
++     * Called at the beginning of [android.app.Activity.onConfigurationChanged] before layout
++     * constraints are mutated for the new orientation.
++     */
++    fun prepareForRotation() {
++        if (!initialized) {
++            return
++        }
++        if (pendingSnapshot == null) {
++            pendingSnapshot = captureBestPreRotationSnapshot()
++        }
++        if (pendingSnapshot != null) {
++            cancelAnimatorForReentry()
++            updateTransitionActiveFlag()
++        }
++    }
++
++    /**
++     * Called when [android.hardware.display.DisplayManager.DisplayListener.onDisplayChanged]
++     * reports a display rotation change (essential for 180掳 flips where
++     * [android.app.Activity.onConfigurationChanged] is not dispatched).
++     */
++    fun onDisplayRotationChanged(newRotation: Int) {
++        if (!initialized) {
++            return
++        }
++        val last = lastDrawnSnapshot
++        if (pendingSnapshot == null && last != null && newRotation != last.rotation) {
++            pendingSnapshot = captureBestPreRotationSnapshot()
++            if (pendingSnapshot != null) {
++                cancelAnimatorForReentry()
++                updateTransitionActiveFlag()
++                root.invalidate()
++            }
++        } else if (pendingSnapshot != null && newRotation != pendingSnapshot!!.rotation) {
++            root.invalidate()
++        }
++    }
++
++    /**
++     * Seamlessly retargets active rotation tracks when accelerometer compensation changes
++     * while a rotation transition is already running.
++     */
++    fun onScreenRotationChanged() {
++        if (activeAnimator == null || activeTracks.isEmpty()) {
++            return
++        }
++        for (track in activeTracks) {
++            val view = track.target.view
++            val newEndRotation = track.target.restingRotation()
++            val currentRotation = view.rotation
++            track.rotStartValue = currentRotation
++            track.rotStartProgress = lastEasedProgress
++            track.rotSweep = shortestRotationDelta(currentRotation, newEndRotation)
++            track.endRotation = newEndRotation
++
++            val newEndTx = track.target.restingTranslationX()
++            val newEndTy = track.target.restingTranslationY()
++            if (abs(newEndTx - track.endTx) > 0.5f || abs(newEndTy - track.endTy) > 0.5f) {
++                track.orbitalPath = null
++                track.startTx = view.translationX
++                track.startTy = view.translationY
++                track.posStartProgress = lastEasedProgress
++                track.endTx = newEndTx
++                track.endTy = newEndTy
++            }
++        }
++    }
++
++    private fun handlePreDraw(): Boolean {
++        if (root.width == 0 || root.height == 0) {
++            return true
++        }
++
++        val currentRotation = displayRotationProvider()
++        val currentLandscape = isLandscapeProvider()
++
++        if (!initialized) {
++            if (preLayoutSync()) {
++                return false
++            }
++            lastDrawnSnapshot = captureSceneSnapshot(currentRotation, currentLandscape)
++            initialized = true
++            pendingSnapshot = null
++            updateTransitionActiveFlag()
++            return true
++        }
++
++        if (pendingSnapshot == null) {
++            val last = lastDrawnSnapshot
++            if (last != null && (currentRotation != last.rotation || currentLandscape != last.isLandscape)) {
++                pendingSnapshot = last
++                cancelAnimatorForReentry()
++                updateTransitionActiveFlag()
++            }
++        }
++
++        val snapshot = pendingSnapshot
++        if (snapshot != null) {
++            val deltaSteps = rotationDeltaSteps(snapshot.rotation, currentRotation)
++            val orientationChanged = currentLandscape != snapshot.isLandscape
++            val sizeChanged = root.width != snapshot.rootWidth || root.height != snapshot.rootHeight
++
++            // If DisplayListener notified us of a 90掳/270掳 rotation slightly ahead of
++            // onConfigurationChanged/relayout in fullscreen, wait until the new orientation
++            // layout is applied rather than inverting into stale bounds.
++            if (!isInMultiWindowProvider() &&
++                (deltaSteps == 1 || deltaSteps == 3) &&
++                snapshot.rootWidth != snapshot.rootHeight &&
++                !orientationChanged &&
++                !sizeChanged
++            ) {
++                return true
++            }
++
++            if (preLayoutSync()) {
++                return false
++            }
++
++            pendingSnapshot = null
++            if (deltaSteps != 0 || orientationChanged) {
++                startFlipTransition(snapshot, currentRotation, deltaSteps)
++            } else {
++                updateTransitionActiveFlag()
++            }
++            lastDrawnSnapshot = captureSceneSnapshot(currentRotation, currentLandscape)
++            return true
++        }
++
++        lastDrawnSnapshot = captureSceneSnapshot(currentRotation, currentLandscape)
++        return true
++    }
++
++    private fun startFlipTransition(
++        snapshot: SceneSnapshot,
++        newRotation: Int,
++        deltaSteps: Int,
++    ) {
++        cancelAnimatorForReentry()
++        activeTracks.clear()
++        activeFadeInViews.clear()
++        activeBackgroundFades.clear()
++
++        val oldW = snapshot.rootWidth.toFloat()
++        val oldH = snapshot.rootHeight.toFloat()
++        val newW = root.width.toFloat()
++        val newH = root.height.toFloat()
++        if (oldW <= 0f || oldH <= 0f || newW <= 0f || newH <= 0f) {
++            restoreClipStates()
++            updateTransitionActiveFlag()
++            return
++        }
++
++        val rotationOffset = when (deltaSteps) {
++            1 -> -90f
++            2 -> 180f
++            3 -> 90f
++            else -> 0f
++        }
++
++        // Orbital sweep sign matches the icon rotation direction so every control glides in
++        // coherent formation around the screen perimeter on cross-screen transitions:
++        // deltaSteps=1 (+90掳 CW spin) -> +1 (CW), deltaSteps=2 (+180掳 CW spin) -> +1 (CW),
++        // deltaSteps=3 (-90掳 CCW spin) -> -1 (CCW).
++        val orbitalSweepSign = when (deltaSteps) {
++            3 -> -1f
++            else -> 1f
++        }
++
++        val cx = newW * 0.5f
++        val cy = newH * 0.5f
++        val rx = newW * 0.5f
++        val ry = newH * 0.5f
++
++        val targets = animatedTargetsProvider()
++        var maxDistance = 0f
++        var orbitalTrackCount = 0
++
++        for (target in targets) {
++            val view = target.view
++            val oldSnap = snapshot.views[view] ?: continue
++            val restingCenter = computeRestingCenter(target) ?: continue
++
++            val (mappedX, mappedY) = mapPointAcrossRotation(
++                oldX = oldSnap.centerX,
++                oldY = oldSnap.centerY,
++                oldW = oldW,
++                oldH = oldH,
++                newW = newW,
++                newH = newH,
++                deltaSteps = deltaSteps,
++            )
++
++            val endTx = target.restingTranslationX()
++            val endTy = target.restingTranslationY()
++            val startTx = endTx + (mappedX - restingCenter.first)
++            val startTy = endTy + (mappedY - restingCenter.second)
++
++            val startRotation = oldSnap.rotation + rotationOffset
++            val endRotation = target.restingRotation()
++            val rotSweep = shortestRotationDelta(startRotation, endRotation)
++
++            val distance = hypot(startTx - endTx, startTy - endTy)
++            if (distance < 0.5f && abs(rotSweep) < 0.5f) {
++                continue
++            }
++
++            val orbitalPath = buildOrbitalPathIfCrossScreen(
++                startX = mappedX,
++                startY = mappedY,
++                endX = restingCenter.first,
++                endY = restingCenter.second,
++                cx = cx,
++                cy = cy,
++                rx = rx,
++                ry = ry,
++                sweepSign = orbitalSweepSign,
++            )
++            if (orbitalPath != null) {
++                orbitalTrackCount++
++            }
++
++            maxDistance = max(maxDistance, distance)
++            view.animate().cancel()
++            view.translationX = startTx
++            view.translationY = startTy
++            view.rotation = startRotation
++            disableClippingAlongAncestors(view)
++
++            activeTracks.add(
++                ViewTrack(
++                    target = target,
++                    posStartProgress = 0f,
++                    startTx = startTx,
++                    startTy = startTy,
++                    endTx = endTx,
++                    endTy = endTy,
++                    orbitalPath = orbitalPath,
++                    rotStartProgress = 0f,
++                    rotStartValue = startRotation,
++                    rotSweep = rotSweep,
++                    endRotation = endRotation,
++                    dipAlphaMidFlight = target.dipAlphaMidFlight(),
++                )
++            )
++        }
++
++        if (activeTracks.isEmpty()) {
++            restoreClipStates()
++            updateTransitionActiveFlag()
++            return
++        }
++
++        for (view in fadeInViewsProvider()) {
++            if (view.isShown) {
++                view.animate().cancel()
++                view.alpha = 0f
++                activeFadeInViews.add(view)
++            }
++        }
++
++        for (view in fadeBackgroundViewsProvider()) {
++            if (view.isShown) {
++                val bg = view.background?.mutate()
++                if (bg != null) {
++                    val targetAlpha = bg.alpha
++                    bg.alpha = 0
++                    activeBackgroundFades.add(BackgroundFadeTrack(view, bg, targetAlpha))
++                }
++            }
++        }
++
++        val isCrossScreenOrbital = orbitalTrackCount > 0
++        val durationMs = if (isCrossScreenOrbital) DURATION_ORBITAL_MS else DURATION_STANDARD_MS
++        val interpolator = if (isCrossScreenOrbital) {
++            ORBITAL_INTERPOLATOR
++        } else {
++            STANDARD_INTERPOLATOR
++        }
++
++        Log.d(
++            LOG_TAG,
++            "FLIP rotation ${snapshot.rotation}->$newRotation (deltaSteps=$deltaSteps) " +
++                "${snapshot.rootWidth}x${snapshot.rootHeight}->${root.width}x${root.height} " +
++                "tracks=${activeTracks.size} orbital=$orbitalTrackCount " +
++                "maxDist=${maxDistance.roundToInt()}px duration=${durationMs}ms"
++        )
++
++        lastEasedProgress = 0f
++        activeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
++            duration = durationMs
++            this.interpolator = interpolator
++            addUpdateListener { anim ->
++                val eased = anim.animatedValue as Float
++                lastEasedProgress = eased
++                applyFrame(eased)
++            }
++            addListener(object : AnimatorListenerAdapter() {
++                override fun onAnimationEnd(animation: Animator) {
++                    if (cancelingForReentry) {
++                        return
++                    }
++                    completeTransition()
++                }
++            })
++            start()
++        }
++        updateTransitionActiveFlag()
++    }
++
++    private fun applyFrame(eased: Float) {
++        for (track in activeTracks) {
++            val view = track.target.view
++            val posT = if (track.posStartProgress >= 0.999f) {
++                1f
++            } else {
++                ((eased - track.posStartProgress) / (1f - track.posStartProgress)).coerceIn(0f, 1f)
++            }
++            val rotT = if (track.rotStartProgress >= 0.999f) {
++                1f
++            } else {
++                ((eased - track.rotStartProgress) / (1f - track.rotStartProgress)).coerceIn(0f, 1f)
++            }
++
++            val orbit = track.orbitalPath
++            if (orbit != null) {
++                val r = orbit.rStart + (orbit.rEnd - orbit.rStart) * posT
++                val angle = orbit.angleStart + orbit.angleSweep * posT
++                val cosA = cos(angle.toDouble()).toFloat()
++                val sinA = sin(angle.toDouble()).toFloat()
++                val unitNorm = squircleNorm(cosA, sinA)
++                val uRaw = r * (cosA / unitNorm)
++                val vRaw = r * (sinA / unitNorm)
++                val edgeExtent = max(abs(uRaw), abs(vRaw))
++                val tuck = if (edgeExtent > ORBITAL_SAFE_EDGE_LIMIT) {
++                    val scale = ORBITAL_SAFE_EDGE_LIMIT / edgeExtent
++                    1f - (1f - scale) * sin(PI * posT.toDouble()).toFloat()
++                } else {
++                    1f
++                }
++                val curX = orbit.cx + uRaw * tuck * orbit.rx
++                val curY = orbit.cy + vRaw * tuck * orbit.ry
++                view.translationX = track.endTx + (curX - orbit.restingCenterX)
++                view.translationY = track.endTy + (curY - orbit.restingCenterY)
++            } else {
++                view.translationX = track.startTx + (track.endTx - track.startTx) * posT
++                view.translationY = track.startTy + (track.endTy - track.startTy) * posT
++            }
++
++            view.rotation = track.rotStartValue + track.rotSweep * rotT
++
++            if (track.dipAlphaMidFlight) {
++                view.alpha = 1f - UNSELECTED_TAB_ALPHA_DIP * sin(PI * posT.toDouble()).toFloat()
++            }
++        }
++
++        val dividerAlpha = ((eased - DIVIDER_FADE_DELAY_FRACTION) /
++            (1f - DIVIDER_FADE_DELAY_FRACTION)).coerceIn(0f, 1f)
++        for (view in activeFadeInViews) {
++            view.alpha = dividerAlpha
++        }
++
++        for (bgTrack in activeBackgroundFades) {
++            bgTrack.drawable.alpha = (bgTrack.targetAlpha * eased).roundToInt()
++        }
++    }
++
++    private fun completeTransition() {
++        activeAnimator = null
++        lastEasedProgress = 1f
++
++        for (track in activeTracks) {
++            val view = track.target.view
++            view.translationX = track.endTx
++            view.translationY = track.endTy
++            view.rotation = track.endRotation
++            if (track.dipAlphaMidFlight) {
++                view.alpha = 1f
++            }
++        }
++        activeTracks.clear()
++
++        for (view in activeFadeInViews) {
++            view.alpha = 1f
++        }
++        activeFadeInViews.clear()
++
++        for (bgTrack in activeBackgroundFades) {
++            bgTrack.drawable.alpha = bgTrack.targetAlpha
++        }
++        activeBackgroundFades.clear()
++
++        restoreClipStates()
++        updateTransitionActiveFlag()
++    }
++
++    private fun cancelAnimatorForReentry() {
++        val animator = activeAnimator ?: return
++        cancelingForReentry = true
++        animator.cancel()
++        cancelingForReentry = false
++        activeAnimator = null
++
++        for (track in activeTracks) {
++            if (track.dipAlphaMidFlight) {
++                track.target.view.alpha = 1f
++            }
++        }
++
++        for (view in activeFadeInViews) {
++            view.alpha = 1f
++        }
++        activeFadeInViews.clear()
++
++        for (bgTrack in activeBackgroundFades) {
++            bgTrack.drawable.alpha = bgTrack.targetAlpha
++        }
++        activeBackgroundFades.clear()
++    }
++
++    private fun finishAndResetImmediately() {
++        val animator = activeAnimator
++        if (animator != null) {
++            cancelingForReentry = true
++            animator.cancel()
++            cancelingForReentry = false
++            activeAnimator = null
++        }
++        completeTransition()
++    }
++
++    private fun disableClippingAlongAncestors(view: View) {
++        var current: ViewGroup? = view.parent as? ViewGroup
++        while (current != null) {
++            if (!savedClipStates.containsKey(current)) {
++                savedClipStates[current] = ClipState(
++                    clipChildren = current.clipChildren,
++                    clipToPadding = current.clipToPadding,
++                )
++            }
++            if (current.clipChildren) {
++                current.clipChildren = false
++            }
++            if (current.clipToPadding) {
++                current.clipToPadding = false
++            }
++            if (current === root) {
++                break
++            }
++            current = current.parent as? ViewGroup
++        }
++    }
++
++    private fun restoreClipStates() {
++        for ((group, state) in savedClipStates) {
++            group.clipChildren = state.clipChildren
++            group.clipToPadding = state.clipToPadding
++        }
++        savedClipStates.clear()
++    }
++
++    private fun updateTransitionActiveFlag() {
++        val nowActive = isTransitionPendingOrRunning
++        if (nowActive != transitionActive) {
++            transitionActive = nowActive
++            onTransitionActiveChanged(nowActive)
++        }
++    }
++
++    private fun captureBestPreRotationSnapshot(): SceneSnapshot? {
++        val last = lastDrawnSnapshot ?: return null
++        if (root.width == last.rootWidth && root.height == last.rootHeight) {
++            captureSceneSnapshot(last.rotation, last.isLandscape)?.let { return it }
++        }
++        return last
++    }
++
++    private fun captureSceneSnapshot(rotation: Int, isLandscape: Boolean): SceneSnapshot? {
++        if (root.width == 0 || root.height == 0) {
++            return null
++        }
++        val views = LinkedHashMap<View, ViewSnapshot>()
++        for (target in animatedTargetsProvider()) {
++            captureViewSnapshot(target.view)?.let { snap ->
++                views[target.view] = snap
++            }
++        }
++        return SceneSnapshot(
++            rotation = rotation,
++            rootWidth = root.width,
++            rootHeight = root.height,
++            isLandscape = isLandscape,
++            views = views,
++        )
++    }
++
++    private fun captureViewSnapshot(view: View): ViewSnapshot? {
++        if (!view.isShown || view.width == 0 || view.height == 0) {
++            return null
++        }
++        var x = view.left + view.width * 0.5f + view.translationX
++        var y = view.top + view.height * 0.5f + view.translationY
++        var parent = view.parent
++        while (parent is View && parent !== root) {
++            x += parent.left - parent.scrollX + parent.translationX
++            y += parent.top - parent.scrollY + parent.translationY
++            parent = parent.parent
++        }
++        if (parent !== root) {
++            return null
++        }
++        return ViewSnapshot(
++            centerX = x,
++            centerY = y,
++            rotation = view.rotation,
++        )
++    }
++
++    private fun computeRestingCenter(target: AnimatedTarget): Pair<Float, Float>? {
++        val view = target.view
++        if (!view.isShown || view.width == 0 || view.height == 0) {
++            return null
++        }
++        var x = view.left + view.width * 0.5f + target.restingTranslationX()
++        var y = view.top + view.height * 0.5f + target.restingTranslationY()
++        var parent = view.parent
++        while (parent is View && parent !== root) {
++            x += parent.left - parent.scrollX
++            y += parent.top - parent.scrollY
++            parent = parent.parent
++        }
++        if (parent !== root) {
++            return null
++        }
++        return x to y
++    }
++
++    private fun buildOrbitalPathIfCrossScreen(
++        startX: Float,
++        startY: Float,
++        endX: Float,
++        endY: Float,
++        cx: Float,
++        cy: Float,
++        rx: Float,
++        ry: Float,
++        sweepSign: Float,
++    ): OrbitalPath? {
++        val su = (startX - cx) / rx
++        val sv = (startY - cy) / ry
++        val eu = (endX - cx) / rx
++        val ev = (endY - cy) / ry
++
++        val rStart = squircleNorm(su, sv)
++        val rEnd = squircleNorm(eu, ev)
++        if (rStart < ORBITAL_MIN_RADIUS || rEnd < ORBITAL_MIN_RADIUS) {
++            return null
++        }
++
++        val angleStart = atan2(sv, su)
++        val angleEnd = atan2(ev, eu)
++        val shortest = normalizeAngleRad(angleEnd - angleStart)
++        if (abs(shortest) < ORBITAL_THRESHOLD_RAD) {
++            return null
++        }
++
++        val directedSweep = if (sweepSign >= 0f) {
++            if (shortest >= 0f) shortest else shortest + TWO_PI
++        } else {
++            if (shortest <= 0f) shortest else shortest - TWO_PI
++        }
++
++        return OrbitalPath(
++            cx = cx,
++            cy = cy,
++            rx = rx,
++            ry = ry,
++            rStart = rStart,
++            rEnd = rEnd,
++            angleStart = angleStart,
++            angleSweep = directedSweep,
++            restingCenterX = endX,
++            restingCenterY = endY,
++        )
++    }
++
++    companion object {
++        private const val LOG_TAG = "RotationTransition"
++
++        private const val DURATION_STANDARD_MS = 340L
++        private const val DURATION_ORBITAL_MS = 430L
++        private const val DIVIDER_FADE_DELAY_FRACTION = 0.25f
++        private const val UNSELECTED_TAB_ALPHA_DIP = 0.65f
++
++        private const val ORBITAL_MIN_RADIUS = 0.25f
++        private const val ORBITAL_SAFE_EDGE_LIMIT = 0.90f
++        private const val TWO_PI = (2.0 * PI).toFloat()
++        private const val ORBITAL_THRESHOLD_RAD = (0.65 * PI).toFloat() // ~117掳
++
++        private val STANDARD_INTERPOLATOR = PathInterpolator(0.2f, 0f, 0f, 1f)
++        private val ORBITAL_INTERPOLATOR = PathInterpolator(0.24f, 0.04f, 0.1f, 1f)
++
++        internal fun rotationDeltaSteps(oldRotation: Int, newRotation: Int): Int {
++            val oldIdx = surfaceRotationToIndex(oldRotation)
++            val newIdx = surfaceRotationToIndex(newRotation)
++            return (newIdx - oldIdx).mod(4)
++        }
++
++        private fun surfaceRotationToIndex(rotation: Int): Int = when (rotation) {
++            Surface.ROTATION_0 -> 0
++            Surface.ROTATION_90 -> 1
++            Surface.ROTATION_180 -> 2
++            Surface.ROTATION_270 -> 3
++            else -> 0
++        }
++
++        /**
++         * Maps a point in [oldRotation] root coordinates to the same physical glass location
++         * expressed in [newRotation] root coordinates.
++         */
++        internal fun mapPointAcrossRotation(
++            oldX: Float,
++            oldY: Float,
++            oldW: Float,
++            oldH: Float,
++            newW: Float,
++            newH: Float,
++            deltaSteps: Int,
++        ): Pair<Float, Float> = when (deltaSteps) {
++            1 -> (oldY * (newW / oldH)) to ((oldW - oldX) * (newH / oldW))
++            2 -> ((oldW - oldX) * (newW / oldW)) to ((oldH - oldY) * (newH / oldH))
++            3 -> ((oldH - oldY) * (newW / oldH)) to (oldX * (newH / oldW))
++            else -> oldX to oldY
++        }
++
++        internal fun shortestRotationDelta(from: Float, to: Float): Float {
++            var delta = ((to - from) % 360f + 540f) % 360f - 180f
++            if (delta <= -179.5f) {
++                delta = 180f
++            }
++            return delta
++        }
++
++        private fun squircleNorm(u: Float, v: Float): Float {
++            val u2 = u * u
++            val v2 = v * v
++            val sum6 = u2 * u2 * u2 + v2 * v2 * v2
++            return sum6.toDouble().pow(1.0 / 6.0).toFloat()
++        }
++
++        private fun normalizeAngleRad(angle: Float): Float {
++            var a = angle % TWO_PI
++            if (a > PI.toFloat()) {
++                a -= TWO_PI
++            } else if (a <= -PI.toFloat()) {
++                a += TWO_PI
++            }
++            return a
++        }
++    }
++}
 diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
 index 2fc11c2..48e2075 100644
 --- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
