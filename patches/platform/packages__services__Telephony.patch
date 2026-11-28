@@ -1,0 +1,51 @@
+diff --git a/src/com/android/phone/settings/RadioInfo.java b/src/com/android/phone/settings/RadioInfo.java
+index 93fa85a..55d4d99 100644
+--- a/src/com/android/phone/settings/RadioInfo.java
++++ b/src/com/android/phone/settings/RadioInfo.java
+@@ -498,7 +498,9 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
+     @Override
+     public void onCreate(Bundle icicle) {
+         super.onCreate(icicle);
+-        if (PhoneInformationUtil.isRadioInfoAccessRestricted(this)) {
++        if (!PhoneInformationUtil.isTelephonySupported(this)
++                || PhoneInformationUtil.isRadioInfoAccessRestricted(this)) {
++            Log.w(TAG, "RadioInfo is unavailable on this device or restricted.");
+             finish();
+             return;
+         }
+diff --git a/src/com/android/phone/settings/hiddenmenu/PhoneInformationUtil.java b/src/com/android/phone/settings/hiddenmenu/PhoneInformationUtil.java
+index fca55e9..c873905 100644
+--- a/src/com/android/phone/settings/hiddenmenu/PhoneInformationUtil.java
++++ b/src/com/android/phone/settings/hiddenmenu/PhoneInformationUtil.java
+@@ -1140,6 +1140,16 @@ public class PhoneInformationUtil {
+         return isRadioInfoMenuDisabled(context, subId);
+     }
+ 
++    /**
++     * Returns whether the telephony stack (PhoneGlobals / PhoneFactory) is initialized on this
++     * device. Matches the guard in {@link com.android.phone.PhoneGlobals#onCreate()}.
++     */
++    public static boolean isTelephonySupported(Context context) {
++        return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
++                || context.getResources().getBoolean(
++                        com.android.internal.R.bool.config_force_phone_globals_creation);
++    }
++
+     /**
+      * Checks if the RadioInfo access is restricted for ANY active phone.
+      * If there are no active phones, it checks the default config.
+diff --git a/src/com/android/phone/settings/hiddenmenu/PhoneInformationV2.java b/src/com/android/phone/settings/hiddenmenu/PhoneInformationV2.java
+index 3074cff..0318f42 100644
+--- a/src/com/android/phone/settings/hiddenmenu/PhoneInformationV2.java
++++ b/src/com/android/phone/settings/hiddenmenu/PhoneInformationV2.java
+@@ -62,7 +62,9 @@ public class PhoneInformationV2 extends AppCompatActivity
+     @Override
+     public void onCreate(Bundle savedInstanceState) {
+         super.onCreate(savedInstanceState);
+-        if (PhoneInformationUtil.isRadioInfoAccessRestricted(this)) {
++        if (!PhoneInformationUtil.isTelephonySupported(this)
++                || PhoneInformationUtil.isRadioInfoAccessRestricted(this)) {
++            Log.w(TAG, "PhoneInformationV2 is unavailable on this device or restricted.");
+             finish();
+             return;
+         }

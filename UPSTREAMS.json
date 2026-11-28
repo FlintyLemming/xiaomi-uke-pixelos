@@ -85,6 +85,22 @@
       "description": "Compensate UI and leveler rotation for display rotation on large-screen and multi-window displays, add an adaptive landscape right-rail camera layout with live orientation switching and WindowInsets handling, enable seamless display rotation with auto-rotate UI compensation debounce, and avoid CameraX CameraGraph teardown/rebind on ViewPort.FIT resize via ApertureCameraController."
     },
     {
+      "path": "packages/apps/Settings",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_packages_apps_Settings",
+      "base_commit": "752694e6e1a32fc744aca9b65f0b4d8ea2a58f01",
+      "patch": "patches/platform/packages__apps__Settings.patch",
+      "description": "Hide Radio info (radio_info_settings) in About device, Settings search, and TestingSettings on Wi-Fi-only / non-telephony devices and restricted users."
+    },
+    {
+      "path": "packages/services/Telephony",
+      "category": "platform",
+      "upstream": "https://github.com/PixelOS-AOSP/android_packages_services_Telephony",
+      "base_commit": "b2505ac94a9d7cd32ad58632f58fae1762a55f6b",
+      "patch": "patches/platform/packages__services__Telephony.patch",
+      "description": "Guard exported RadioInfo and PhoneInformationV2 activities when telephony is unsupported so direct launches on Wi-Fi-only devices exit cleanly instead of crashing persistent com.android.phone and triggering RescueParty reboot."
+    },
+    {
       "path": "device/xiaomi/uke",
       "category": "device",
       "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke",
