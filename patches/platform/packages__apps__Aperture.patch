@@ -1,11 +1,12 @@
 diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
-index 5d3c6fa..53fceb0 100644
+index 5d3c6fa..f7c4b30 100644
 --- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
 +++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
-@@ -10,11 +10,13 @@ import android.app.KeyguardManager
+@@ -9,12 +9,13 @@ import android.animation.ValueAnimator
+ import android.app.KeyguardManager
  import android.content.ClipData
  import android.content.Intent
- import android.content.pm.ActivityInfo
+-import android.content.pm.ActivityInfo
 +import android.content.res.Configuration
  import android.graphics.BitmapFactory
  import android.graphics.Color
@@ -16,7 +17,54 @@ index 5d3c6fa..53fceb0 100644
  import android.icu.text.DecimalFormat
  import android.net.Uri
  import android.os.Build
-@@ -186,8 +188,20 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -27,16 +28,19 @@ import android.util.Log
+ import android.view.GestureDetector
+ import android.view.KeyEvent
+ import android.view.MotionEvent
++import android.view.View
+ import android.view.ViewGroup
+ import android.view.WindowManager
+ import android.widget.Button
+ import android.widget.HorizontalScrollView
+ import android.widget.ImageButton
+ import android.widget.ImageView
++import android.widget.LinearLayout
+ import android.widget.Toast
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.viewModels
+ import androidx.appcompat.app.AppCompatActivity
++import androidx.appcompat.widget.LinearLayoutCompat
+ import androidx.camera.camera2.interop.CaptureRequestOptions
+ import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+ import androidx.camera.core.AspectRatio
+@@ -56,6 +60,7 @@ import androidx.camera.viewfinder.core.ZoomGestureDetector
+ import androidx.cardview.widget.CardView
+ import androidx.constraintlayout.widget.ConstraintLayout
+ import androidx.core.content.ContextCompat
++import androidx.core.graphics.Insets
+ import androidx.core.view.ViewCompat
+ import androidx.core.view.WindowCompat
+ import androidx.core.view.WindowInsetsCompat
+@@ -64,6 +69,7 @@ import androidx.core.view.children
+ import androidx.core.view.isInvisible
+ import androidx.core.view.isVisible
+ import androidx.core.view.updateLayoutParams
++import androidx.core.view.updatePaddingRelative
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.lifecycleScope
+ import androidx.lifecycle.repeatOnLifecycle
+@@ -170,8 +176,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+     private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
+     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
+     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
++    private val primaryBarLayout by lazy { findViewById<ConstraintLayout>(R.id.primaryBarLayout) }
+     private val proButton by lazy { findViewById<ImageButton>(R.id.proButton) }
+     private val screenFlashView by lazy { findViewById<ScreenFlashView>(R.id.screenFlashView) }
++    private val secondaryBottomBarDivider by lazy { findViewById<View>(R.id.secondaryBottomBarDivider) }
+     private val secondaryBottomBarLayout by lazy { findViewById<ConstraintLayout>(R.id.secondaryBottomBarLayout) }
+     private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
+     private val settingsButton by lazy { findViewById<Button>(R.id.settingsButton) }
+@@ -186,8 +194,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      private val zoomLevel by lazy { findViewById<HorizontalSlider>(R.id.zoomLevel) }
  
      // System services
@@ -34,10 +82,110 @@ index 5d3c6fa..53fceb0 100644
 +        }
 +    }
 +
++    private var isLandscapeLayout = false
++    private var latestInsets = Insets.NONE
++
      /**
       * The currently shown URI.
       */
-@@ -632,6 +646,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -215,15 +238,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                 e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float
+             ): Boolean {
+                 return e1?.let {
+-                    if (!handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) &&
+-                        abs(it.x - e2.x) > 75 * resources.displayMetrics.density
+-                    ) {
+-                        if (e2.x > it.x) {
+-                            // Left to right
+-                            viewModel.previousCameraMode()
+-                        } else {
+-                            // Right to left
+-                            viewModel.nextCameraMode()
++                    if (!handler.hasMessages(MSG_ON_PINCH_TO_ZOOM)) {
++                        val threshold = 75 * resources.displayMetrics.density
++                        val dx = e2.x - it.x
++                        val dy = e2.y - it.y
++                        if (isLandscapeLayout && abs(dy) > abs(dx) && abs(dy) > threshold) {
++                            if (dy > 0) {
++                                // Top to bottom
++                                viewModel.previousCameraMode()
++                            } else {
++                                // Bottom to top
++                                viewModel.nextCameraMode()
++                            }
++                        } else if (abs(dx) > threshold) {
++                            if (dx > 0) {
++                                // Left to right
++                                viewModel.previousCameraMode()
++                            } else {
++                                // Right to left
++                                viewModel.nextCameraMode()
++                            }
+                         }
+                     }
+                     true
+@@ -294,9 +328,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+ 
+     private val forceTorchSnackbar by lazy {
+         Snackbar.make(
+-            secondaryBottomBarLayout, R.string.force_torch_help, Snackbar.LENGTH_INDEFINITE
++            mainLayout, R.string.force_torch_help, Snackbar.LENGTH_INDEFINITE
+         )
+-            .setAnchorView(secondaryBottomBarLayout)
+             .setAction(android.R.string.ok) {
+                 viewModel.setForceModeHelpShown(true)
+             }
+@@ -383,9 +416,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+             && keyguardManager.isKeyguardLocked
+         ) {
+             setShowWhenLocked(true)
+-
+-            @Suppress("SourceLockedOrientationActivity")
+-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+         }
+ 
+         // Register shortcuts
+@@ -412,23 +442,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+ 
+         // Setup window insets
+         ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { _, windowInsets ->
+-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+-
+-            cameraModeSelectorLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+-                bottomMargin = insets.bottom
+-                leftMargin = insets.left
+-                rightMargin = insets.right
+-            }
++            latestInsets = windowInsets.getInsets(
++                WindowInsetsCompat.Type.navigationBars()
++                    or WindowInsetsCompat.Type.captionBar()
++                    or WindowInsetsCompat.Type.displayCutout()
++            )
++            applyWindowInsets()
++            windowInsets
++        }
+ 
+-            capturePreviewLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+-                bottomMargin = insets.bottom
+-                leftMargin = insets.left
+-                rightMargin = insets.right
++        // Keep viewfinder overlays synced when viewfinder bounds change across rotations
++        viewFinder.addOnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
++            if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
++                countDownView.onPreviewAreaChanged(Rect(0, 0, v.width, v.height))
++                gridView.invalidate()
+             }
+-
+-            windowInsets
+         }
+ 
++        // Apply initial orientation layout before first frame
++        applyLayoutOrientation(isLandscape(resources.configuration), force = true)
++
+         // Set secondary top bar button callbacks
+         aspectRatioButton.setOnClickListener { viewModel.cyclePhotoAspectRatio() }
+         videoQualityButton.setOnClickListener { viewModel.cycleVideoQuality() }
+@@ -632,6 +665,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          }
      }
  
@@ -55,15 +203,297 @@ index 5d3c6fa..53fceb0 100644
 +    override fun onConfigurationChanged(newConfig: Configuration) {
 +        super.onConfigurationChanged(newConfig)
 +        updateDisplayRotation()
++        applyLayoutOrientation(isLandscape(newConfig))
 +    }
 +
      override fun onDestroy() {
          // Detach CameraController from ScreenFlashView
          screenFlashView.setController(null)
-@@ -642,6 +672,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -642,6 +692,294 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          super.onDestroy()
      }
  
++    private fun isLandscape(config: Configuration = resources.configuration) =
++        config.orientation == Configuration.ORIENTATION_LANDSCAPE
++
++    private fun ConstraintLayout.LayoutParams.clearConstraints() {
++        startToStart = ConstraintLayout.LayoutParams.UNSET
++        startToEnd = ConstraintLayout.LayoutParams.UNSET
++        endToStart = ConstraintLayout.LayoutParams.UNSET
++        endToEnd = ConstraintLayout.LayoutParams.UNSET
++        leftToLeft = ConstraintLayout.LayoutParams.UNSET
++        leftToRight = ConstraintLayout.LayoutParams.UNSET
++        rightToLeft = ConstraintLayout.LayoutParams.UNSET
++        rightToRight = ConstraintLayout.LayoutParams.UNSET
++        topToTop = ConstraintLayout.LayoutParams.UNSET
++        topToBottom = ConstraintLayout.LayoutParams.UNSET
++        bottomToTop = ConstraintLayout.LayoutParams.UNSET
++        bottomToBottom = ConstraintLayout.LayoutParams.UNSET
++        setMargins(0, 0, 0, 0)
++    }
++
++    private fun applyLayoutOrientation(isLandscape: Boolean, force: Boolean = false) {
++        if (!force && isLandscape == isLandscapeLayout) {
++            ViewCompat.requestApplyInsets(mainLayout)
++            return
++        }
++        isLandscapeLayout = isLandscape
++
++        val parentId = ConstraintLayout.LayoutParams.PARENT_ID
++
++        viewFinder.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            width = 0
++            height = 0
++            startToStart = parentId
++            topToTop = parentId
++            if (isLandscape) {
++                endToStart = R.id.secondaryBottomBarLayout
++                bottomToBottom = parentId
++            } else {
++                endToEnd = parentId
++                bottomToTop = R.id.secondaryBottomBarLayout
++            }
++        }
++
++        secondaryTopBarLayout.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            width = 0
++            height = ViewGroup.LayoutParams.WRAP_CONTENT
++            if (isLandscape) {
++                startToStart = R.id.viewFinder
++                endToEnd = R.id.viewFinder
++                bottomToBottom = R.id.viewFinder
++            } else {
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToTop = R.id.secondaryBottomBarLayout
++            }
++        }
++
++        secondaryBottomBarLayout.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            if (isLandscape) {
++                width = 60.px
++                height = 0
++                topToTop = parentId
++                bottomToBottom = parentId
++                endToStart = R.id.primaryBarLayout
++            } else {
++                width = 0
++                height = 72.px
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToTop = R.id.primaryBarLayout
++            }
++        }
++
++        secondaryBottomBarDivider.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            if (isLandscape) {
++                width = 1.px
++                height = 0
++                topToTop = parentId
++                bottomToBottom = parentId
++                endToEnd = parentId
++            } else {
++                width = 0
++                height = 1.px
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToBottom = parentId
++            }
++        }
++
++        lensSelectorLayout.orientation = if (isLandscape) {
++            LinearLayoutCompat.VERTICAL
++        } else {
++            LinearLayoutCompat.HORIZONTAL
++        }
++
++        for (button in listOf(proButton, googleLensButton)) {
++            button.updateLayoutParams<ConstraintLayout.LayoutParams> {
++                clearConstraints()
++                marginStart = 0
++                marginEnd = 0
++                if (isLandscape) {
++                    startToStart = parentId
++                    endToEnd = parentId
++                    topToBottom = R.id.lensSelectorLayout
++                    topMargin = 40.px
++                } else {
++                    startToStart = parentId
++                    topToTop = parentId
++                    bottomToBottom = parentId
++                    marginStart = 40.px
++                }
++            }
++        }
++
++        flashButton.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            marginStart = 0
++            marginEnd = 0
++            if (isLandscape) {
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToTop = R.id.lensSelectorLayout
++                bottomMargin = 40.px
++            } else {
++                endToEnd = parentId
++                topToTop = parentId
++                bottomToBottom = parentId
++                marginEnd = 40.px
++            }
++        }
++
++        primaryBarLayout.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            if (isLandscape) {
++                width = 88.px
++                height = 0
++                topToTop = parentId
++                bottomToBottom = parentId
++                endToStart = R.id.cameraModeSelectorLayout
++            } else {
++                width = 0
++                height = ViewGroup.LayoutParams.WRAP_CONTENT
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToTop = R.id.cameraModeSelectorLayout
++            }
++        }
++        if (isLandscape) {
++            primaryBarLayout.updatePaddingRelative(start = 4.px, top = 0, end = 4.px, bottom = 0)
++        } else {
++            primaryBarLayout.updatePaddingRelative(start = 0, top = 16.px, end = 0, bottom = 0)
++        }
++
++        galleryButtonCardView.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            marginStart = 0
++            marginEnd = 0
++            if (isLandscape) {
++                startToStart = parentId
++                endToEnd = parentId
++                topToBottom = R.id.shutterButton
++                topMargin = 36.px
++            } else {
++                startToStart = parentId
++                topToTop = parentId
++                bottomToBottom = parentId
++                marginStart = 32.px
++            }
++        }
++
++        flipCameraButton.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            marginStart = 0
++            marginEnd = 0
++            if (isLandscape) {
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToTop = R.id.shutterButton
++                bottomMargin = 36.px
++            } else {
++                endToEnd = parentId
++                topToTop = parentId
++                bottomToBottom = parentId
++                marginEnd = 32.px
++            }
++        }
++
++        cameraModeSelectorLayout.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            clearConstraints()
++            if (isLandscape) {
++                width = ViewGroup.LayoutParams.WRAP_CONTENT
++                height = 0
++                topToTop = parentId
++                bottomToBottom = parentId
++                endToEnd = parentId
++            } else {
++                width = 0
++                height = ViewGroup.LayoutParams.WRAP_CONTENT
++                startToStart = parentId
++                endToEnd = parentId
++                bottomToBottom = parentId
++            }
++        }
++        cameraModeSelectorLayout.setOrientation(
++            if (isLandscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
++        )
++
++        capturePreviewLayout.setLandscapeLayout(isLandscape)
++
++        applyWindowInsets()
++        ViewCompat.requestApplyInsets(mainLayout)
++    }
++
++    private fun applyWindowInsets() {
++        val insets = latestInsets
++        val isRtl = mainLayout.layoutDirection == View.LAYOUT_DIRECTION_RTL
++
++        if (isLandscapeLayout) {
++            viewFinder.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(
++                    if (isRtl) 0 else insets.left,
++                    insets.top,
++                    if (isRtl) insets.right else 0,
++                    insets.bottom,
++                )
++            }
++            islandView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                topMargin = 12.px
++            }
++            zoomLevel.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                bottomMargin = 8.px
++            }
++            secondaryTopBarLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(0, 0, 0, 0)
++            }
++            secondaryBottomBarLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(0, insets.top, 0, insets.bottom)
++            }
++            primaryBarLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(0, insets.top, 0, insets.bottom)
++            }
++            cameraModeSelectorLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(
++                    if (isRtl) insets.left else 0,
++                    insets.top,
++                    if (isRtl) 0 else insets.right,
++                    insets.bottom,
++                )
++            }
++        } else {
++            viewFinder.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(0, 0, 0, 0)
++            }
++            islandView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                topMargin = 12.px + insets.top
++            }
++            zoomLevel.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                bottomMargin = 0
++            }
++            secondaryTopBarLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(insets.left, 0, insets.right, 0)
++            }
++            secondaryBottomBarLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(insets.left, 0, insets.right, 0)
++            }
++            primaryBarLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(insets.left, 0, insets.right, 0)
++            }
++            cameraModeSelectorLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++                setMargins(insets.left, 0, insets.right, insets.bottom)
++            }
++        }
++
++        capturePreviewLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
++            setMargins(insets.left, insets.top, insets.right, insets.bottom)
++        }
++    }
++
 +    private fun updateDisplayRotation(
 +        rotation: Int = ContextCompat.getDisplayOrDefault(this).rotation,
 +    ) {
@@ -74,6 +504,70 @@ index 5d3c6fa..53fceb0 100644
      override fun onKeyDown(keyCode: Int, event: KeyEvent?) = when (capturePreviewLayout.isVisible) {
          true -> super.onKeyDown(keyCode, event)
          false -> handleHardwareKeyDown(keyCode, event) ?: super.onKeyDown(keyCode, event)
+@@ -665,6 +1003,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                     is Event.NoCamera -> noCamera()
+ 
+                     is Event.ShowForceTorchHelp -> if (!forceTorchSnackbar.isShownOrQueued) {
++                        forceTorchSnackbar.setAnchorView(
++                            if (isLandscapeLayout) null else secondaryBottomBarLayout
++                        )
+                         forceTorchSnackbar.show()
+                     }
+ 
+@@ -936,6 +1277,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                 galleryButtonCardView.smoothRotate(compensationValue)
+                 shutterButton.smoothRotate(compensationValue)
+                 flipCameraButton.smoothRotate(compensationValue)
++                videoRecordingStateButton.smoothRotate(compensationValue)
+ 
+                 // Rotate capture preview
+                 capturePreviewLayout.setScreenRotation(screenRotation)
+@@ -1062,15 +1404,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+             viewModel.thermalStatus.collectLatest { thermalStatus ->
+                 val showSnackBar = { stringId: Int ->
+                     Snackbar.make(
+-                        secondaryBottomBarLayout,
++                        mainLayout,
+                         stringId,
+                         Snackbar.LENGTH_INDEFINITE
+-                    )
+-                        .setAnchorView(secondaryBottomBarLayout)
+-                        .setAction(android.R.string.ok) {
++                    ).apply {
++                        if (!isLandscapeLayout) {
++                            setAnchorView(secondaryBottomBarLayout)
++                        }
++                        setAction(android.R.string.ok) {
+                             // Do nothing
+                         }
+-                        .show()
++                    }.show()
+                 }
+ 
+                 when (thermalStatus) {
+@@ -1121,9 +1465,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                 when (tapToFocusInfoState.focusState) {
+                     CameraController.TAP_TO_FOCUS_STARTED -> {
+                         viewFinderFocus.x =
+-                            tapToFocusInfoState.tapPoint!!.x - (viewFinderFocus.width / 2)
++                            viewFinder.x + tapToFocusInfoState.tapPoint!!.x - (viewFinderFocus.width / 2)
+                         viewFinderFocus.y =
+-                            tapToFocusInfoState.tapPoint!!.y - (viewFinderFocus.height / 2)
++                            viewFinder.y + tapToFocusInfoState.tapPoint!!.y - (viewFinderFocus.height / 2)
+                         viewFinderFocus.isVisible = true
+                         handler.removeMessages(MSG_HIDE_FOCUS_RING)
+                         ValueAnimator.ofInt(0.px, 8.px).apply {
+@@ -1906,9 +2250,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+         val previousCameraState = viewModel.cameraState.value
+         viewModel.cameraState.value = CameraState.COUNTDOWN
+ 
+-        countDownView.onPreviewAreaChanged(Rect().apply {
+-            viewFinder.getGlobalVisibleRect(this)
+-        })
++        countDownView.onPreviewAreaChanged(Rect(0, 0, viewFinder.width, viewFinder.height))
+         countDownView.startCountDown(timerModeSeconds) {
+             viewModel.cameraState.value = previousCameraState
+             runnable()
 diff --git a/app/src/main/java/org/lineageos/aperture/models/Rotation.kt b/app/src/main/java/org/lineageos/aperture/models/Rotation.kt
 index 94be134..b60afff 100644
 --- a/app/src/main/java/org/lineageos/aperture/models/Rotation.kt
@@ -105,6 +599,274 @@ index 94be134..b60afff 100644
          /**
           * Returns an angle in the range [-360°, 360°] in the same quadrant.
           */
+diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt b/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt
+index a32f3df..1f7f335 100644
+--- a/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt
++++ b/app/src/main/java/org/lineageos/aperture/ui/views/CameraModeSelectorLayout.kt
+@@ -9,11 +9,14 @@ import android.animation.ValueAnimator
+ import android.content.Context
+ import android.util.AttributeSet
+ import android.view.LayoutInflater
++import android.view.ViewGroup
+ import android.widget.FrameLayout
+ import android.widget.LinearLayout
+-import androidx.core.view.doOnLayout
++import androidx.constraintlayout.widget.ConstraintLayout
+ import androidx.core.view.isInvisible
+ import androidx.core.view.isVisible
++import androidx.core.view.updateLayoutParams
++import androidx.core.view.updatePaddingRelative
+ import com.google.android.material.button.MaterialButton
+ import org.lineageos.aperture.R
+ import org.lineageos.aperture.ext.px
+@@ -26,6 +29,9 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
+     context: Context, attrs: AttributeSet? = null
+ ) : FrameLayout(context, attrs) {
+     // Views
++    private val cameraModeSelectorContainer by lazy {
++        findViewById<ConstraintLayout>(R.id.cameraModeSelectorContainer)
++    }
+     private val cameraModeButtonsLinearLayout by lazy { findViewById<LinearLayout>(R.id.cameraModeButtonsLinearLayout) }
+     private val cameraModeHighlightButton by lazy { findViewById<MaterialButton>(R.id.cameraModeHighlightButton) }
+     private val videoDurationButton by lazy { findViewById<MaterialButton>(R.id.videoDurationButton) }
+@@ -34,6 +40,11 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
+     private val layoutInflater by lazy { context.getSystemService(LayoutInflater::class.java) }
+ 
+     private val cameraToButton = mutableMapOf<CameraMode, MaterialButton>()
++    private val highlightAnimators = mutableListOf<ValueAnimator>()
++
++    private var currentCameraMode: CameraMode? = null
++    private var currentOrientation = LinearLayout.HORIZONTAL
++    private var highlightInitialized = false
+ 
+     private var inSingleCaptureMode = false
+     private var cameraState = CameraState.IDLE
+@@ -61,36 +72,130 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
+                 cameraModeButtonsLinearLayout.addView(it)
+             }
+         }
++
++        cameraModeButtonsLinearLayout.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
++            if (!highlightInitialized ||
++                left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom
++            ) {
++                post { updateHighlight(animate = false) }
++            }
++        }
++    }
++
++    fun setOrientation(orientation: Int) {
++        if (currentOrientation == orientation) {
++            return
++        }
++        currentOrientation = orientation
++        highlightInitialized = false
++        highlightAnimators.forEach { it.cancel() }
++        highlightAnimators.clear()
++
++        cameraModeButtonsLinearLayout.orientation = orientation
++        cameraModeButtonsLinearLayout.updateLayoutParams<ConstraintLayout.LayoutParams> {
++            width = when (orientation) {
++                LinearLayout.VERTICAL -> ViewGroup.LayoutParams.WRAP_CONTENT
++                else -> 0
++            }
++            height = ViewGroup.LayoutParams.WRAP_CONTENT
++        }
++
++        when (orientation) {
++            LinearLayout.VERTICAL -> cameraModeSelectorContainer.updatePaddingRelative(
++                start = 4.px,
++                top = 16.px,
++                end = 16.px,
++                bottom = 16.px,
++            )
++
++            else -> cameraModeSelectorContainer.updatePaddingRelative(
++                start = 16.px,
++                top = 16.px,
++                end = 16.px,
++                bottom = 16.px,
++            )
++        }
+     }
+ 
+     fun setCurrentCameraMode(cameraMode: CameraMode) {
+-        val currentCameraModeButton =
+-            cameraToButton[cameraMode] ?: throw Exception("No button for $cameraMode")
++        val previousCameraMode = currentCameraMode
++        currentCameraMode = cameraMode
++
++        cameraToButton[cameraMode] ?: throw Exception("No button for $cameraMode")
+ 
+         cameraToButton.forEach {
+             it.value.isEnabled = cameraMode != it.key
+         }
+ 
+-        // Animate camera mode change
+-        doOnLayout {
+-            // Animate position
+-            ValueAnimator.ofFloat(
+-                cameraModeHighlightButton.x, currentCameraModeButton.x + 16.px
+-            ).apply {
+-                addUpdateListener { valueAnimator ->
+-                    cameraModeHighlightButton.x = valueAnimator.animatedValue as Float
++        updateHighlight(animate = previousCameraMode != null && previousCameraMode != cameraMode)
++    }
++
++    private fun updateHighlight(animate: Boolean) {
++        val cameraMode = currentCameraMode ?: return
++        val currentCameraModeButton = cameraToButton[cameraMode] ?: return
++
++        if (!cameraModeButtonsLinearLayout.isLaidOut ||
++            !cameraModeHighlightButton.isLaidOut ||
++            currentCameraModeButton.width == 0 ||
++            currentCameraModeButton.height == 0
++        ) {
++            return
++        }
++
++        highlightAnimators.forEach { it.cancel() }
++        highlightAnimators.clear()
++
++        val targetX = (cameraModeButtonsLinearLayout.left + currentCameraModeButton.left).toFloat()
++        val targetY = (cameraModeButtonsLinearLayout.top + currentCameraModeButton.top).toFloat()
++        val targetWidth = currentCameraModeButton.width
++        val targetHeight = currentCameraModeButton.height
++
++        if (!animate || !highlightInitialized) {
++            highlightInitialized = true
++            cameraModeHighlightButton.x = targetX
++            cameraModeHighlightButton.y = targetY
++            if (cameraModeHighlightButton.layoutParams.width != targetWidth ||
++                cameraModeHighlightButton.layoutParams.height != targetHeight
++            ) {
++                cameraModeHighlightButton.updateLayoutParams {
++                    width = targetWidth
++                    height = targetHeight
+                 }
+-            }.start()
++            }
++            return
++        }
+ 
+-            // Animate width
+-            ValueAnimator.ofInt(
+-                cameraModeHighlightButton.width, currentCameraModeButton.width
+-            ).apply {
+-                addUpdateListener { valueAnimator ->
+-                    cameraModeHighlightButton.width = valueAnimator.animatedValue as Int
++        val xAnimator = ValueAnimator.ofFloat(cameraModeHighlightButton.x, targetX).apply {
++            addUpdateListener { valueAnimator ->
++                cameraModeHighlightButton.x = valueAnimator.animatedValue as Float
++            }
++        }
++        val yAnimator = ValueAnimator.ofFloat(cameraModeHighlightButton.y, targetY).apply {
++            addUpdateListener { valueAnimator ->
++                cameraModeHighlightButton.y = valueAnimator.animatedValue as Float
++            }
++        }
++        val widthAnimator = ValueAnimator.ofInt(
++            cameraModeHighlightButton.width, targetWidth
++        ).apply {
++            addUpdateListener { valueAnimator ->
++                cameraModeHighlightButton.updateLayoutParams {
++                    width = valueAnimator.animatedValue as Int
+                 }
+-            }.start()
++            }
+         }
++        val heightAnimator = ValueAnimator.ofInt(
++            cameraModeHighlightButton.height, targetHeight
++        ).apply {
++            addUpdateListener { valueAnimator ->
++                cameraModeHighlightButton.updateLayoutParams {
++                    height = valueAnimator.animatedValue as Int
++                }
++            }
++        }
++
++        highlightAnimators.addAll(listOf(xAnimator, yAnimator, widthAnimator, heightAnimator))
++        highlightAnimators.forEach { it.start() }
+     }
+ 
+     fun setInSingleCaptureMode(inSingleCaptureMode: Boolean) {
+diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt b/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt
+index 344ba35..f917b4b 100644
+--- a/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt
++++ b/app/src/main/java/org/lineageos/aperture/ui/views/CapturePreviewLayout.kt
+@@ -14,10 +14,12 @@ import android.widget.ImageButton
+ import android.widget.ImageView
+ import androidx.constraintlayout.widget.ConstraintLayout
+ import androidx.core.view.isVisible
++import androidx.core.view.updateLayoutParams
+ import androidx.media3.common.MediaItem
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.ui.PlayerView
+ import org.lineageos.aperture.R
++import org.lineageos.aperture.ext.px
+ import org.lineageos.aperture.ext.smoothRotate
+ import org.lineageos.aperture.models.MediaType
+ import org.lineageos.aperture.models.Rotation
+@@ -36,6 +38,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
+ 
+     private var exoPlayer: ExoPlayer? = null
+ 
++    private val buttonsLayout by lazy { findViewById<ConstraintLayout>(R.id.buttonsLayout) }
++    private val previewContainer by lazy { findViewById<ConstraintLayout>(R.id.previewContainer) }
+     private val cancelButton by lazy { findViewById<ImageButton>(R.id.cancelButton) }
+     private val confirmButton by lazy { findViewById<ImageButton>(R.id.confirmButton) }
+     private val imageView by lazy { findViewById<ImageView>(R.id.imageView) }
+@@ -97,6 +101,50 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
+         confirmButton.smoothRotate(compensationValue)
+     }
+ 
++    fun setLandscapeLayout(isLandscape: Boolean) {
++        buttonsLayout.updateLayoutParams<LayoutParams> {
++            startToStart = if (isLandscape) LayoutParams.UNSET else LayoutParams.PARENT_ID
++            endToEnd = LayoutParams.PARENT_ID
++            topToTop = if (isLandscape) LayoutParams.PARENT_ID else LayoutParams.UNSET
++            bottomToBottom = LayoutParams.PARENT_ID
++            width = if (isLandscape) 96.px else 0
++            height = if (isLandscape) 0 else 96.px
++        }
++
++        previewContainer.updateLayoutParams<LayoutParams> {
++            startToStart = LayoutParams.PARENT_ID
++            topToTop = LayoutParams.PARENT_ID
++            endToEnd = if (isLandscape) LayoutParams.UNSET else LayoutParams.PARENT_ID
++            endToStart = if (isLandscape) R.id.buttonsLayout else LayoutParams.UNSET
++            bottomToBottom = if (isLandscape) LayoutParams.PARENT_ID else LayoutParams.UNSET
++            bottomToTop = if (isLandscape) LayoutParams.UNSET else R.id.buttonsLayout
++            width = 0
++            height = 0
++        }
++
++        confirmButton.updateLayoutParams<LayoutParams> {
++            startToStart = if (isLandscape) LayoutParams.PARENT_ID else LayoutParams.UNSET
++            startToEnd = if (isLandscape) LayoutParams.UNSET else R.id.cancelButton
++            endToEnd = LayoutParams.PARENT_ID
++            topToTop = LayoutParams.PARENT_ID
++            bottomToBottom = if (isLandscape) LayoutParams.UNSET else LayoutParams.PARENT_ID
++            bottomToTop = if (isLandscape) R.id.cancelButton else LayoutParams.UNSET
++            horizontalBias = 0.5f
++            verticalBias = 0.5f
++        }
++
++        cancelButton.updateLayoutParams<LayoutParams> {
++            startToStart = LayoutParams.PARENT_ID
++            endToEnd = if (isLandscape) LayoutParams.PARENT_ID else LayoutParams.UNSET
++            endToStart = if (isLandscape) LayoutParams.UNSET else R.id.confirmButton
++            topToTop = if (isLandscape) LayoutParams.UNSET else LayoutParams.PARENT_ID
++            topToBottom = if (isLandscape) R.id.confirmButton else LayoutParams.UNSET
++            bottomToBottom = LayoutParams.PARENT_ID
++            horizontalBias = 0.5f
++            verticalBias = 0.5f
++        }
++    }
++
+     private fun startPreview() {
+         assert((uri == null) != (photoInputStream == null)) {
+             "Expected uri or photoInputStream, not both."
 diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt b/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
 index a4a9d09..32b83f2 100644
 --- a/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
@@ -178,3 +940,100 @@ index 2fc11c2..0c54789 100644
          .flowOn(Dispatchers.IO)
          .stateIn(
              viewModelScope,
+diff --git a/app/src/main/res/layout/activity_camera.xml b/app/src/main/res/layout/activity_camera.xml
+index d5f291f..0affc2a 100644
+--- a/app/src/main/res/layout/activity_camera.xml
++++ b/app/src/main/res/layout/activity_camera.xml
+@@ -93,8 +93,8 @@
+         android:layout_height="32dp"
+         android:visibility="gone"
+         app:layout_constraintBottom_toBottomOf="@+id/viewFinder"
+-        app:layout_constraintEnd_toEndOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintEnd_toEndOf="@+id/viewFinder"
++        app:layout_constraintStart_toStartOf="@+id/viewFinder"
+         app:thumbColor="@android:color/white"
+         app:thumbTextColor="@android:color/black"
+         app:thumbTextSize="10dp"
+@@ -107,7 +107,7 @@
+         android:layout_marginEnd="8dp"
+         android:visibility="gone"
+         app:layout_constraintBottom_toBottomOf="@+id/viewFinder"
+-        app:layout_constraintEnd_toEndOf="parent"
++        app:layout_constraintEnd_toEndOf="@+id/viewFinder"
+         app:layout_constraintTop_toTopOf="@+id/viewFinder"
+         app:thumbColor="@android:color/white"
+         app:thumbTextColor="@android:color/black"
+@@ -215,9 +215,11 @@
+         app:layout_constraintEnd_toEndOf="parent"
+         app:layout_constraintStart_toStartOf="parent">
+ 
+-        <com.google.android.material.divider.MaterialDivider
++        <View
++            android:id="@+id/secondaryBottomBarDivider"
+             android:layout_width="0dp"
+-            android:layout_height="wrap_content"
++            android:layout_height="1dp"
++            android:background="?attr/colorOutlineVariant"
+             app:layout_constraintBottom_toBottomOf="parent"
+             app:layout_constraintEnd_toEndOf="parent"
+             app:layout_constraintStart_toStartOf="parent" />
+@@ -347,10 +349,10 @@
+             android:contentDescription="@string/video_recording_state_button_description"
+             android:src="@drawable/avd_video_recording_pause"
+             android:visibility="gone"
+-            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintBottom_toBottomOf="@+id/flipCameraButton"
+             app:layout_constraintEnd_toEndOf="@+id/flipCameraButton"
+             app:layout_constraintStart_toStartOf="@+id/flipCameraButton"
+-            app:layout_constraintTop_toTopOf="parent" />
++            app:layout_constraintTop_toTopOf="@+id/flipCameraButton" />
+     </androidx.constraintlayout.widget.ConstraintLayout>
+ 
+     <org.lineageos.aperture.ui.views.CameraModeSelectorLayout
+diff --git a/app/src/main/res/layout/camera_mode_selector_layout.xml b/app/src/main/res/layout/camera_mode_selector_layout.xml
+index 03f1e30..3e3950e 100644
+--- a/app/src/main/res/layout/camera_mode_selector_layout.xml
++++ b/app/src/main/res/layout/camera_mode_selector_layout.xml
+@@ -6,6 +6,7 @@
+ <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     xmlns:tools="http://schemas.android.com/tools"
++    android:id="@+id/cameraModeSelectorContainer"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:padding="16dp">
+@@ -18,9 +19,7 @@
+         android:enabled="false"
+         android:padding="0dp"
+         app:iconPadding="0dp"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintLeft_toLeftOf="parent"
+         app:layout_constraintTop_toTopOf="parent" />
+ 
+     <LinearLayout
+@@ -40,7 +39,9 @@
+         android:layout_height="wrap_content"
+         android:backgroundTint="@color/rec_red"
+         android:enabled="false"
+-        android:padding="0dp"
++        android:maxLines="1"
++        android:paddingHorizontal="8dp"
++        android:paddingVertical="0dp"
+         android:textColor="@android:color/white"
+         android:visibility="gone"
+         app:iconPadding="0dp"
+diff --git a/app/src/main/res/layout/capture_preview_layout.xml b/app/src/main/res/layout/capture_preview_layout.xml
+index 4243b40..ec0fc4c 100644
+--- a/app/src/main/res/layout/capture_preview_layout.xml
++++ b/app/src/main/res/layout/capture_preview_layout.xml
+@@ -48,6 +48,7 @@
+     </androidx.constraintlayout.widget.ConstraintLayout>
+ 
+     <androidx.constraintlayout.widget.ConstraintLayout
++        android:id="@+id/previewContainer"
+         android:layout_width="0dp"
+         android:layout_height="0dp"
+         app:layout_constraintBottom_toTopOf="@+id/buttonsLayout"
