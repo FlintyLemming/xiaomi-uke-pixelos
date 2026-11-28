@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
-index 5d3c6fa..f7c4b30 100644
+index 5d3c6fa..d3f57fc 100644
 --- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
 +++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
 @@ -9,12 +9,13 @@ import android.animation.ValueAnimator
@@ -135,7 +135,19 @@ index 5d3c6fa..f7c4b30 100644
              .setAction(android.R.string.ok) {
                  viewModel.setForceModeHelpShown(true)
              }
-@@ -383,9 +416,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -369,6 +402,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+         // Enable edge-to-edge
+         enableEdgeToEdge()
+ 
++        // Request seamless display rotation so the viewfinder does not spin during rotation
++        window.attributes = window.attributes.apply {
++            rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
++        }
++
+         // Hide the status bars
+         window.updateBarsVisibility(
+             WindowInsetsControllerCompat.BEHAVIOR_DEFAULT,
+@@ -383,9 +421,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
              && keyguardManager.isKeyguardLocked
          ) {
              setShowWhenLocked(true)
@@ -145,7 +157,7 @@ index 5d3c6fa..f7c4b30 100644
          }
  
          // Register shortcuts
-@@ -412,23 +442,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -412,23 +447,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
  
          // Setup window insets
          ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { _, windowInsets ->
@@ -185,7 +197,7 @@ index 5d3c6fa..f7c4b30 100644
          // Set secondary top bar button callbacks
          aspectRatioButton.setOnClickListener { viewModel.cyclePhotoAspectRatio() }
          videoQualityButton.setOnClickListener { viewModel.cycleVideoQuality() }
-@@ -632,6 +665,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -632,6 +670,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          }
      }
  
@@ -209,7 +221,7 @@ index 5d3c6fa..f7c4b30 100644
      override fun onDestroy() {
          // Detach CameraController from ScreenFlashView
          screenFlashView.setController(null)
-@@ -642,6 +692,294 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -642,6 +697,294 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          super.onDestroy()
      }
  
@@ -504,7 +516,7 @@ index 5d3c6fa..f7c4b30 100644
      override fun onKeyDown(keyCode: Int, event: KeyEvent?) = when (capturePreviewLayout.isVisible) {
          true -> super.onKeyDown(keyCode, event)
          false -> handleHardwareKeyDown(keyCode, event) ?: super.onKeyDown(keyCode, event)
-@@ -665,6 +1003,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -665,6 +1008,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                      is Event.NoCamera -> noCamera()
  
                      is Event.ShowForceTorchHelp -> if (!forceTorchSnackbar.isShownOrQueued) {
@@ -514,7 +526,7 @@ index 5d3c6fa..f7c4b30 100644
                          forceTorchSnackbar.show()
                      }
  
-@@ -936,6 +1277,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -936,6 +1282,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                  galleryButtonCardView.smoothRotate(compensationValue)
                  shutterButton.smoothRotate(compensationValue)
                  flipCameraButton.smoothRotate(compensationValue)
@@ -522,7 +534,7 @@ index 5d3c6fa..f7c4b30 100644
  
                  // Rotate capture preview
                  capturePreviewLayout.setScreenRotation(screenRotation)
-@@ -1062,15 +1404,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -1062,15 +1409,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
              viewModel.thermalStatus.collectLatest { thermalStatus ->
                  val showSnackBar = { stringId: Int ->
                      Snackbar.make(
@@ -545,7 +557,7 @@ index 5d3c6fa..f7c4b30 100644
                  }
  
                  when (thermalStatus) {
-@@ -1121,9 +1465,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -1121,9 +1470,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                  when (tapToFocusInfoState.focusState) {
                      CameraController.TAP_TO_FOCUS_STARTED -> {
                          viewFinderFocus.x =
@@ -557,7 +569,7 @@ index 5d3c6fa..f7c4b30 100644
                          viewFinderFocus.isVisible = true
                          handler.removeMessages(MSG_HIDE_FOCUS_RING)
                          ValueAnimator.ofInt(0.px, 8.px).apply {
-@@ -1906,9 +2250,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+@@ -1906,9 +2255,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
          val previousCameraState = viewModel.cameraState.value
          viewModel.cameraState.value = CameraState.COUNTDOWN
  
@@ -902,10 +914,34 @@ index a4a9d09..32b83f2 100644
              }
          }
 diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
-index 2fc11c2..0c54789 100644
+index 2fc11c2..1445d09 100644
 --- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
 +++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
-@@ -131,6 +131,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+@@ -15,6 +15,7 @@ import android.net.Uri
+ import android.os.BatteryManager
+ import android.os.Build
+ import android.os.PowerManager
++import android.provider.Settings
+ import android.util.Log
+ import android.view.OrientationEventListener
+ import androidx.camera.core.AspectRatio
+@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
+ import kotlinx.coroutines.flow.callbackFlow
+ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.drop
+ import kotlinx.coroutines.flow.filter
+ import kotlinx.coroutines.flow.filterNotNull
+@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.onStart
+ import kotlinx.coroutines.flow.runningFold
+ import kotlinx.coroutines.flow.shareIn
+ import kotlinx.coroutines.flow.stateIn
++import kotlinx.coroutines.flow.transformLatest
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.sync.Mutex
+ import org.lineageos.aperture.ext.applicationContext
+@@ -131,6 +134,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
              replay = 1
          )
  
@@ -921,25 +957,50 @@ index 2fc11c2..0c54789 100644
      /**
       * [ExecutorService] for camera related operations.
       */
-@@ -298,12 +307,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+@@ -295,14 +307,30 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+      */
+     val cameraState = MutableStateFlow(CameraState.IDLE)
+ 
++    private fun shouldDebounceScreenRotation(): Boolean =
++        applicationContext.resources.configuration.smallestScreenWidthDp >= 600 &&
++            Settings.System.getInt(
++                applicationContext.contentResolver,
++                Settings.System.ACCELEROMETER_ROTATION,
++                0,
++            ) == 1
++
      /**
       * Current screen rotation.
       */
--    @OptIn(ExperimentalCoroutinesApi::class)
+     @OptIn(ExperimentalCoroutinesApi::class)
 -    val screenRotation = orientation
 -        .filter { it != OrientationEventListener.ORIENTATION_UNKNOWN }
 -        .mapLatest { orientation ->
 -            Rotation.fromDegreesInAperture(orientation)
--        }
 +    val screenRotation = combine(
 +        orientation.filter { it != OrientationEventListener.ORIENTATION_UNKNOWN },
 +        displayRotation,
 +    ) { orientation, displayRotation ->
 +        Rotation.fromDegreesInAperture((orientation + displayRotation.offset).mod(360))
 +    }
++        .distinctUntilChanged()
++        .transformLatest { rotation ->
++            if (rotation != Rotation.ROTATION_0 && shouldDebounceScreenRotation()) {
++                delay(AUTO_ROTATE_COMPENSATION_DELAY_MS)
++            }
++            emit(rotation)
+         }
          .flowOn(Dispatchers.IO)
          .stateIn(
-             viewModelScope,
+@@ -1866,6 +1894,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+     companion object {
+         private val LOG_TAG = CameraViewModel::class.simpleName!!
+ 
++        private const val AUTO_ROTATE_COMPENSATION_DELAY_MS = 750L
++
+         private const val SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES = 8 * 1024 * 1024 // 8 MiB
+ 
+         private val cameraFacingComparator = Comparator.comparingInt<CameraFacing> {
 diff --git a/app/src/main/res/layout/activity_camera.xml b/app/src/main/res/layout/activity_camera.xml
 index d5f291f..0affc2a 100644
 --- a/app/src/main/res/layout/activity_camera.xml
