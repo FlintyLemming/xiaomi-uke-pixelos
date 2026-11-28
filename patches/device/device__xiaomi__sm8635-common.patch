@@ -1,5 +1,5 @@
 diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
-index 0e825ce..71dab18 100644
+index 0e825ce..ff325ba 100644
 --- a/BoardConfigCommon.mk
 +++ b/BoardConfigCommon.mk
 @@ -96,14 +96,14 @@ BOARD_DTBOIMG_PARTITION_SIZE := 25165824
@@ -35,7 +35,7 @@ index 0e825ce..71dab18 100644
  # Verified Boot
  BOARD_AVB_ENABLE := true
 diff --git a/common.mk b/common.mk
-index 402f417..8849ed1 100644
+index 402f417..268c2c7 100644
 --- a/common.mk
 +++ b/common.mk
 @@ -116,9 +116,7 @@ PRODUCT_PACKAGES += \
@@ -49,7 +49,7 @@ index 402f417..8849ed1 100644
  
  # DRM
  PRODUCT_PACKAGES += \
-@@ -172,9 +170,12 @@ PRODUCT_PACKAGES += \
+@@ -172,9 +170,13 @@ PRODUCT_PACKAGES += \
  
  # Init
  PRODUCT_PACKAGES += \
@@ -58,13 +58,14 @@ index 402f417..8849ed1 100644
 -    init.sm8635.rc
 +    init.sm8635.rc \
 +    init.uke.keyboard.rc \
++    uke-keyboard-hid \
 +    uke-keyboard-auth \
 +    uke-midevauth-tokenhelper \
 +    uke-keyboard-capslock
  
  # IPA
  PRODUCT_PACKAGES += \
-@@ -230,13 +231,14 @@ PRODUCT_PACKAGES += \
+@@ -230,13 +232,14 @@ PRODUCT_PACKAGES += \
      vendor_dsp_mountpoint \
      vendor_firmware_mnt_mountpoint
  
@@ -82,7 +83,7 @@ index 402f417..8849ed1 100644
  
  # Power
  PRODUCT_PACKAGES += \
-@@ -359,3 +361,12 @@ PRODUCT_PACKAGES += \
+@@ -359,3 +362,12 @@ PRODUCT_PACKAGES += \
  
  # Inherit from the proprietary files makefile.
  $(call inherit-product, vendor/xiaomi/sm8635-common/sm8635-common-vendor.mk)
@@ -174,10 +175,10 @@ index 09925df..7b161d1 100755
          .add_needed('dolbycodec_shim.so'),
      'vendor/lib64/com.qti.feature2.anchorsync.so': blob_fixup()
 diff --git a/init/Android.bp b/init/Android.bp
-index d43aecb..084d21e 100644
+index d43aecb..cefb98f 100644
 --- a/init/Android.bp
 +++ b/init/Android.bp
-@@ -17,8 +17,45 @@ prebuilt_etc {
+@@ -17,8 +17,52 @@ prebuilt_etc {
      vendor: true,
  }
  
@@ -185,6 +186,13 @@ index d43aecb..084d21e 100644
 +    name: "init.uke.keyboard.rc",
 +    src: "init.uke.keyboard.rc",
 +    sub_dir: "init",
++    vendor: true,
++}
++
++sh_binary {
++    name: "uke-keyboard-hid",
++    src: "uke-keyboard-hid.sh",
++    filename: "uke-keyboard-hid.sh",
 +    vendor: true,
 +}
 +
@@ -843,7 +851,7 @@ index 45b9384..9cfc38e 100644
 -# Touchfeature
 -hal_attribute(touchfeature_xiaomi)
 diff --git a/sepolicy/vendor/file.te b/sepolicy/vendor/file.te
-index 9aec29f..ad9757c 100644
+index 9aec29f..88b24e0 100644
 --- a/sepolicy/vendor/file.te
 +++ b/sepolicy/vendor/file.te
 @@ -1,4 +1,5 @@
@@ -852,7 +860,7 @@ index 9aec29f..ad9757c 100644
  type proc_tp_file, fs_type, proc_type;
  type proc_tp_lockdown, fs_type, proc_type;
  type sysfs_keyboard_status, fs_type, sysfs_type;
-@@ -8,6 +9,9 @@ type sys_thermal_flash_state, fs_type, sysfs_type;
+@@ -8,7 +9,12 @@ type sys_thermal_flash_state, fs_type, sysfs_type;
  type sys_thermal_torch_real_level, fs_type, sysfs_type;
  type sys_thermal_wifi_limit, fs_type, sysfs_type;
  type thermal_data_file, data_file_type, file_type;
@@ -861,12 +869,15 @@ index 9aec29f..ad9757c 100644
 +type uke_keyboard_backlight_data_file, data_file_type, file_type;
  type vendor_proc_perflock_records, fs_type, proc_type;
  type vendor_sysfs_displayfeature, fs_type, sysfs_type;
++type vendor_sysfs_hid_bind, fs_type, sysfs_type;
++type vendor_sysfs_nanodev, fs_type, sysfs_type;
  type vendor_sysfs_qcom_battery, fs_type, sysfs_type;
+ type vendor_sysfs_ssr_coredump_toggle, fs_type, sysfs_type;
 diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
-index c3f88aa..6710c2c 100644
+index c3f88aa..3ddcdd8 100644
 --- a/sepolicy/vendor/file_contexts
 +++ b/sepolicy/vendor/file_contexts
-@@ -39,6 +39,17 @@
+@@ -39,6 +39,18 @@
  # Mediagather
  /odm/bin/hw/vendor.xiaomi.hardware.mediaeventgatherservice-service    u:object_r:hal_mediaeventgatherservice_default_exec:s0
  
@@ -876,6 +887,7 @@ index c3f88aa..6710c2c 100644
 +/data/vendor/uke_keyboard/capslock(/.*)?     u:object_r:uke_keyboard_led_data_file:s0
 +/data/vendor/uke_keyboard/backlight(/.*)?    u:object_r:uke_keyboard_backlight_data_file:s0
 +/dev/nanodev0                                u:object_r:nano_device:s0
++/vendor/bin/uke-keyboard-hid\.sh              u:object_r:vendor_uke_keyboard_hid_exec:s0
 +/vendor/bin/uke-keyboard-auth\.sh             u:object_r:vendor_uke_keyboard_exec:s0
 +/vendor/bin/uke-midevauth-tokenhelper        u:object_r:vendor_uke_keyboard_exec:s0
 +/vendor/bin/uke-keyboard-capslock\.sh        u:object_r:vendor_uke_keyboard_led_exec:s0
@@ -884,6 +896,23 @@ index c3f88aa..6710c2c 100644
  # Pen
  /vendor/bin/xiaomi-pen               u:object_r:xiaomi_pen_exec:s0
  /vendor/bin/init.pen.events.sh       u:object_r:vendor_pen_events_exec:s0
+diff --git a/sepolicy/vendor/genfs_contexts b/sepolicy/vendor/genfs_contexts
+index 8172f1a..b193200 100644
+--- a/sepolicy/vendor/genfs_contexts
++++ b/sepolicy/vendor/genfs_contexts
+@@ -4,6 +4,12 @@ genfscon sysfs /module/camera/parameters/ife_mqs_node1         u:object_r:vendor
+ 
+ # Keyboard
+ genfscon sysfs /devices/virtual/keyboard/keypad/keyboard_status_param    u:object_r:sysfs_keyboard_status:s0
++genfscon sysfs /devices/virtual/nanodev/nanodev0/_version176x            u:object_r:vendor_sysfs_nanodev:s0
++genfscon sysfs /bus/hid/drivers/hid-generic/bind                         u:object_r:vendor_sysfs_hid_bind:s0
++genfscon sysfs /bus/hid/drivers/hid-generic/unbind                       u:object_r:vendor_sysfs_hid_bind:s0
++genfscon sysfs /bus/hid/drivers/hid-multitouch/bind                      u:object_r:vendor_sysfs_hid_bind:s0
++genfscon sysfs /bus/hid/drivers/hid-multitouch/unbind                    u:object_r:vendor_sysfs_hid_bind:s0
++genfscon sysfs /bus/hid/drivers_probe                                    u:object_r:vendor_sysfs_hid_bind:s0
+ 
+ # Perf
+ genfscon proc /perflock_records    u:object_r:vendor_proc_perflock_records:s0
 diff --git a/sepolicy/vendor/hal_touchfeature_xiaomi.te b/sepolicy/vendor/hal_touchfeature_xiaomi.te
 index ff42696..064dcb7 100644
 --- a/sepolicy/vendor/hal_touchfeature_xiaomi.te

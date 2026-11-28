@@ -1,0 +1,20 @@
+type vendor_uke_keyboard_hid, domain;
+type vendor_uke_keyboard_hid_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(vendor_uke_keyboard_hid)
+
+# Traverse /sys/class/nanodev, /sys/devices/virtual/nanodev, /sys/devices/0006:15D9:*,
+# /sys/bus/hid/devices, and /sys/bus/hid/drivers.
+allow vendor_uke_keyboard_hid sysfs:dir r_dir_perms;
+allow vendor_uke_keyboard_hid sysfs:lnk_file r_file_perms;
+
+# Read and trigger initial status refresh on /sys/devices/virtual/nanodev/nanodev0/_version176x.
+allow vendor_uke_keyboard_hid vendor_sysfs_nanodev:file rw_file_perms;
+
+# Bind/unbind 0006:15D9:00A* virtual HID devices on hid-generic/hid-multitouch.
+# Include getattr explicitly because w_file_perms omits it and shell [ -w ] checks metadata.
+allow vendor_uke_keyboard_hid vendor_sysfs_hid_bind:file { getattr w_file_perms };
+
+allow vendor_uke_keyboard_hid vendor_shell_exec:file rx_file_perms;
+allow vendor_uke_keyboard_hid vendor_toolbox_exec:file rx_file_perms;
+write_logd(vendor_uke_keyboard_hid)

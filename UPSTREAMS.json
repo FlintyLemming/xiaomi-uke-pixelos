@@ -98,7 +98,7 @@
       "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_sm8635-common",
       "base_commit": "8bd8e52a0245178256b70d5f8f093a0620ca8ce7",
       "patch": "patches/device/device__xiaomi__sm8635-common.patch",
-      "description": "Static EGL/Vulkan Adreno vendor props for OS4, 10.5 GiB super partition & 2026-10-01 SPL, OS4 blob/fixup updates (Widevine lazy, WFD V2, libwfdparserlite, MiDevAuth), speaker/BT A2DP deep_buffer removal, keyboard SELinux/VINTF, and camera-only hardware privacy indicator LED HAL/overlays."
+      "description": "Static EGL/Vulkan Adreno vendor props for OS4, 10.5 GiB super partition & 2026-10-01 SPL, OS4 blob/fixup updates (Widevine lazy, WFD V2, libwfdparserlite, MiDevAuth), speaker/BT A2DP deep_buffer removal, keyboard SELinux/VINTF & connection-aware Nanosic HID binding, and camera-only hardware privacy indicator LED HAL/overlays."
     },
     {
       "path": "device/xiaomi/uke-kernel",

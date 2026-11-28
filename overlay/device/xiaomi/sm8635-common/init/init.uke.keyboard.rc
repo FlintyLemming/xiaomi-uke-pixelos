@@ -2,6 +2,13 @@ on post-fs-data
     mkdir /data/vendor/uke_keyboard 0770 root system
     mkdir /data/vendor/uke_keyboard/capslock 0700 root root
     restorecon_recursive /data/vendor/uke_keyboard
+    start vendor.uke-keyboard-hid
+
+service vendor.uke-keyboard-hid /vendor/bin/uke-keyboard-hid.sh
+    class core
+    user root
+    group root
+    disabled
 
 service vendor.uke-keyboard-auth /vendor/bin/uke-keyboard-auth.sh
     class late_start
