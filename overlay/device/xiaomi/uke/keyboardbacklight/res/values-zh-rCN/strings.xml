@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="app_name">悬浮键盘</string>
+    <string name="settings_summary">键盘背光亮度</string>
+    <string name="brightness">按键背光</string>
+    <string name="off">关闭</string>
+    <string name="tile_label">键盘背光</string>
+    <string name="connected">已连接磁吸键盘</string>
+    <string name="disconnected">请连接悬浮键盘以调节亮度。</string>
+    <string name="owner_only">仅平板所有者可更改此设置。</string>
+    <string name="change_failed">无法保存背光亮度。</string>
+    <string name="help_text">所选亮度会自动保存。息屏时背光会自动关闭，唤醒或重新连接后通常会在几秒内恢复。仅适用于带背光的悬浮键盘（普通键盘使用相同的设备 ID）。此原生控制功能无需 Root 权限。如果安装了独立的 KernelSU 背光模块，请保持其处于禁用状态。</string>
+</resources>
