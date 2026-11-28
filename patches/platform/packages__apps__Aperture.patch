@@ -1,0 +1,180 @@
+diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+index 5d3c6fa..53fceb0 100644
+--- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
++++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+@@ -10,11 +10,13 @@ import android.app.KeyguardManager
+ import android.content.ClipData
+ import android.content.Intent
+ import android.content.pm.ActivityInfo
++import android.content.res.Configuration
+ import android.graphics.BitmapFactory
+ import android.graphics.Color
+ import android.graphics.Rect
+ import android.graphics.drawable.AnimatedVectorDrawable
+ import android.graphics.drawable.ColorDrawable
++import android.hardware.display.DisplayManager
+ import android.icu.text.DecimalFormat
+ import android.net.Uri
+ import android.os.Build
+@@ -186,8 +188,20 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+     private val zoomLevel by lazy { findViewById<HorizontalSlider>(R.id.zoomLevel) }
+ 
+     // System services
++    private val displayManager by lazy { getSystemService(DisplayManager::class.java) }
+     private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
+ 
++    private val displayListener = object : DisplayManager.DisplayListener {
++        override fun onDisplayAdded(displayId: Int) = Unit
++        override fun onDisplayRemoved(displayId: Int) = Unit
++        override fun onDisplayChanged(displayId: Int) {
++            val currentDisplay = ContextCompat.getDisplayOrDefault(this@CameraActivity)
++            if (displayId == currentDisplay.displayId) {
++                updateDisplayRotation(currentDisplay.rotation)
++            }
++        }
++    }
++
+     /**
+      * The currently shown URI.
+      */
+@@ -632,6 +646,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+         }
+     }
+ 
++    override fun onStart() {
++        super.onStart()
++        updateDisplayRotation()
++        displayManager.registerDisplayListener(displayListener, handler)
++    }
++
++    override fun onStop() {
++        displayManager.unregisterDisplayListener(displayListener)
++        super.onStop()
++    }
++
++    override fun onConfigurationChanged(newConfig: Configuration) {
++        super.onConfigurationChanged(newConfig)
++        updateDisplayRotation()
++    }
++
+     override fun onDestroy() {
+         // Detach CameraController from ScreenFlashView
+         screenFlashView.setController(null)
+@@ -642,6 +672,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+         super.onDestroy()
+     }
+ 
++    private fun updateDisplayRotation(
++        rotation: Int = ContextCompat.getDisplayOrDefault(this).rotation,
++    ) {
++        viewModel.updateDisplayRotation(rotation)
++        levelerView.invalidate()
++    }
++
+     override fun onKeyDown(keyCode: Int, event: KeyEvent?) = when (capturePreviewLayout.isVisible) {
+         true -> super.onKeyDown(keyCode, event)
+         false -> handleHardwareKeyDown(keyCode, event) ?: super.onKeyDown(keyCode, event)
+diff --git a/app/src/main/java/org/lineageos/aperture/models/Rotation.kt b/app/src/main/java/org/lineageos/aperture/models/Rotation.kt
+index 94be134..b60afff 100644
+--- a/app/src/main/java/org/lineageos/aperture/models/Rotation.kt
++++ b/app/src/main/java/org/lineageos/aperture/models/Rotation.kt
+@@ -5,6 +5,8 @@
+ 
+ package org.lineageos.aperture.models
+ 
++import android.view.Surface
++
+ /**
+  * Rotation utils.
+  *
+@@ -47,6 +49,17 @@ enum class Rotation(val offset: Int) {
+             it.apertureRanges.any { range -> degrees in range }
+         }
+ 
++        /**
++         * Get the [Rotation] corresponding to a [Surface] rotation constant.
++         */
++        fun fromSurfaceRotation(surfaceRotation: Int) = when (surfaceRotation) {
++            Surface.ROTATION_0 -> ROTATION_0
++            Surface.ROTATION_90 -> ROTATION_90
++            Surface.ROTATION_180 -> ROTATION_180
++            Surface.ROTATION_270 -> ROTATION_270
++            else -> ROTATION_0
++        }
++
+         /**
+          * Returns an angle in the range [-360°, 360°] in the same quadrant.
+          */
+diff --git a/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt b/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
+index a4a9d09..32b83f2 100644
+--- a/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
++++ b/app/src/main/java/org/lineageos/aperture/ui/views/LevelerView.kt
+@@ -12,8 +12,10 @@ import android.hardware.SensorManager
+ import android.util.AttributeSet
+ import android.view.OrientationEventListener
+ import android.view.OrientationEventListener.ORIENTATION_UNKNOWN
++import android.view.Surface
+ import android.view.View
+ import org.lineageos.aperture.R
++import org.lineageos.aperture.models.Rotation
+ import kotlin.math.PI
+ import kotlin.math.cos
+ import kotlin.math.min
+@@ -70,11 +72,15 @@ class LevelerView(context: Context, attributeSet: AttributeSet?) : View(context,
+         super.onDraw(canvas)
+ 
+         currentOrientation.takeUnless { it == ORIENTATION_UNKNOWN }?.let {
+-            val isLevel = isLevel(it)
+-            drawBase(canvas, isLevel, isLandscape(it))
++            val displayRotation = Rotation.fromSurfaceRotation(
++                display?.rotation ?: Surface.ROTATION_0
++            )
++            val orientation = (it + displayRotation.offset).mod(360)
++            val isLevel = isLevel(orientation)
++            drawBase(canvas, isLevel, isLandscape(orientation))
+ 
+             if (!isLevel) {
+-                val radians = -((it.toFloat() / 180F) * PI.toFloat())
++                val radians = -((orientation.toFloat() / 180F) * PI.toFloat())
+                 drawLevelLine(canvas, radians)
+             }
+         }
+diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+index 2fc11c2..0c54789 100644
+--- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
++++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+@@ -131,6 +131,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+             replay = 1
+         )
+ 
++    /**
++     * Current display rotation.
++     */
++    private val displayRotation = MutableStateFlow(Rotation.ROTATION_0)
++
++    fun updateDisplayRotation(surfaceRotation: Int) {
++        displayRotation.value = Rotation.fromSurfaceRotation(surfaceRotation)
++    }
++
+     /**
+      * [ExecutorService] for camera related operations.
+      */
+@@ -298,12 +307,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+     /**
+      * Current screen rotation.
+      */
+-    @OptIn(ExperimentalCoroutinesApi::class)
+-    val screenRotation = orientation
+-        .filter { it != OrientationEventListener.ORIENTATION_UNKNOWN }
+-        .mapLatest { orientation ->
+-            Rotation.fromDegreesInAperture(orientation)
+-        }
++    val screenRotation = combine(
++        orientation.filter { it != OrientationEventListener.ORIENTATION_UNKNOWN },
++        displayRotation,
++    ) { orientation, displayRotation ->
++        Rotation.fromDegreesInAperture((orientation + displayRotation.offset).mod(360))
++    }
+         .flowOn(Dispatchers.IO)
+         .stateIn(
+             viewModelScope,

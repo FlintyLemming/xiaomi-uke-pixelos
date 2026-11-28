@@ -77,6 +77,14 @@
       "description": "Declare sandbox tool_files and header inputs for clean_headers.sh in lineage_generator."
     },
     {
+      "path": "packages/apps/Aperture",
+      "category": "platform",
+      "upstream": "https://github.com/LineageOS/android_packages_apps_Aperture",
+      "base_commit": "ffb5dc66806182415dae582adee639f4398a313c",
+      "patch": "patches/platform/packages__apps__Aperture.patch",
+      "description": "Compensate UI and leveler rotation for display rotation on large-screen and multi-window displays where Android 16+ UNIVERSAL_RESIZABLE_BY_DEFAULT rotates nosensor activities."
+    },
+    {
       "path": "device/xiaomi/uke",
       "category": "device",
       "upstream": "https://github.com/Xiaomi-Pad-7-Pro-Resources/android_device_xiaomi_uke",
