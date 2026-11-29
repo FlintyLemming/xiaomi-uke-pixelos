@@ -1,5 +1,5 @@
 diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
-index 10613692a..f98920b68 100644
+index 1061369..f98920b 100644
 --- a/core/res/res/values/config.xml
 +++ b/core/res/res/values/config.xml
 @@ -7760,6 +7760,10 @@
@@ -14,7 +14,7 @@ index 10613692a..f98920b68 100644
      <bool name="config_isDesktopModeSupported">false</bool>
  
 diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
-index 118be776b..aae2c5cd1 100644
+index 118be77..aae2c5c 100644
 --- a/core/res/res/values/symbols.xml
 +++ b/core/res/res/values/symbols.xml
 @@ -6277,6 +6277,9 @@
@@ -28,7 +28,7 @@ index 118be776b..aae2c5cd1 100644
    <java-symbol type="bool" name="config_isDesktopModeDevOptionSupported" />
  
 diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
-index c5580da84..152daed7e 100644
+index c5580da..152daed 100644
 --- a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
 +++ b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
 @@ -35,6 +35,7 @@ import android.view.InputDevice
@@ -52,7 +52,7 @@ index c5580da84..152daed7e 100644
          logV(
              "canDesktopFirstModeBeEnabledOnDefaultDisplay: isDefaultDisplayDesktopEligible=%b",
 diff --git a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt
-index 1bd765337..e0ca80d14 100644
+index 1bd7653..e0ca80d 100644
 --- a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt
 +++ b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeControllerTest.kt
 @@ -42,6 +42,7 @@ import android.window.WindowContainerToken
@@ -85,3 +85,779 @@ index 1bd765337..e0ca80d14 100644
      @Test
      @EnableFlags(
          Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,
+diff --git a/services/core/java/com/android/server/wm/AsyncRotationController.java b/services/core/java/com/android/server/wm/AsyncRotationController.java
+index 9d4a478..cac9601 100644
+--- a/services/core/java/com/android/server/wm/AsyncRotationController.java
++++ b/services/core/java/com/android/server/wm/AsyncRotationController.java
+@@ -16,6 +16,8 @@
+ 
+ package com.android.server.wm;
+ 
++import static android.internal.perfetto.protos.Animationadapter.AnimationSpecProto.WINDOW;
++import static android.internal.perfetto.protos.Animationadapter.WindowAnimationSpecProto.ANIMATION;
+ import static android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS;
+ import static android.view.WindowManager.LayoutParams.TYPE_NAVIGATION_BAR;
+ 
+@@ -23,13 +25,17 @@ import static com.android.server.wm.SurfaceAnimator.ANIMATION_TYPE_TOKEN_TRANSFO
+ 
+ import android.annotation.IntDef;
+ import android.annotation.NonNull;
++import android.graphics.Matrix;
+ import android.os.HandlerExecutor;
+ import android.util.ArrayMap;
+ import android.util.Slog;
++import android.util.proto.ProtoOutputStream;
+ import android.view.SurfaceControl;
+ import android.view.WindowManager;
+ import android.view.animation.AlphaAnimation;
+ import android.view.animation.Animation;
++import android.view.animation.Interpolator;
++import android.view.animation.PathInterpolator;
+ 
+ import java.io.PrintWriter;
+ import java.lang.annotation.Retention;
+@@ -59,6 +65,16 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+     private static final String TAG = "AsyncRotation";
+     private static final boolean DEBUG = false;
+ 
++    /** Two-phase seamless navigation bar transition timings and displacements (B2). */
++    private static final int NAV_SEAMLESS_EXIT_DURATION_MS = 90;
++    private static final int NAV_SEAMLESS_ENTER_DURATION_MS = 170;
++    private static final float NAV_SEAMLESS_EXIT_SLIDE_DP = 8f;
++    private static final float NAV_SEAMLESS_ENTER_SLIDE_DP = 12f;
++    private static final Interpolator NAV_SEAMLESS_EXIT_INTERPOLATOR =
++            new PathInterpolator(0.3f, 0f, 1f, 1f);
++    private static final Interpolator NAV_SEAMLESS_ENTER_INTERPOLATOR =
++            new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
++
+     private final WindowManagerService mService;
+     /** The map of async windows to the operations of rotation appearance. */
+     private final ArrayMap<WindowToken, Operation> mTargetWindowTokens = new ArrayMap<>();
+@@ -99,6 +115,9 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+     /** Whether the start transaction of the transition is committed (by shell). */
+     private boolean mIsStartTransactionCommitted;
+ 
++    /** Monotonic sequence incremented on each start-transaction setup or rotation update. */
++    private int mStartTransactionSeq;
++
+     /** Whether the target windows have been requested to sync their draw transactions. */
+     private boolean mIsSyncDrawRequested;
+ 
+@@ -171,9 +190,13 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+                 mNavBarToken = w.mToken;
+                 // Do not animate movable navigation bar (e.g. 3-buttons mode).
+                 if (navigationBarCanMove) return;
+-            } else if (navigationBarCanMove || mTransitionOp == OP_CHANGE_MAY_SEAMLESS
++            } else if (navigationBarCanMove
+                     || mDisplayContent.mTransitionController.mNavigationBarAttachedToApp) {
+                 action = Operation.ACTION_SEAMLESS;
++            } else if (mTransitionOp == OP_CHANGE_MAY_SEAMLESS) {
++                action = mDisplayContent.getWindowAnimationScaleLocked() > 0f
++                        ? Operation.ACTION_SEAMLESS_NAV_TRANSITION
++                        : Operation.ACTION_SEAMLESS;
+             }
+             mTargetWindowTokens.put(w.mToken, new Operation(action));
+             return;
+@@ -240,6 +263,12 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+                 continue;
+             }
+             final WindowToken token = mTargetWindowTokens.keyAt(i);
++            if (op.isSeamlessNavTransition()) {
++                if (!token.isVisible()) {
++                    mDisplayContent.finishAsyncRotation(token);
++                }
++                continue;
++            }
+             int readyCount = 0;
+             final int childCount = token.getChildCount();
+             for (int j = childCount - 1; j >= 0; j--) {
+@@ -259,6 +288,30 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+     private void finishOp(@NonNull WindowToken windowToken) {
+         final Operation op = mTargetWindowTokens.remove(windowToken);
+         if (op == null) return;
++        if (op.isSeamlessNavTransition()) {
++            op.mNavAnimGeneration++;
++            op.mNavTransitionState = Operation.NAV_STATE_PREPARING;
++            final SurfaceControl.Transaction t = windowToken.getSyncTransaction();
++            if (op.mDrawTransaction != null) {
++                t.merge(op.mDrawTransaction);
++                op.mDrawTransaction = null;
++            }
++            windowToken.cancelAnimation();
++            if (windowToken.mSurfaceControl != null && windowToken.mSurfaceControl.isValid()) {
++                clearTransform(t, windowToken.mSurfaceControl);
++                t.setAlpha(windowToken.mSurfaceControl, 1f);
++            }
++            for (int i = windowToken.getChildCount() - 1; i >= 0; i--) {
++                final WindowState w = windowToken.getChildAt(i);
++                w.flushSurfacePosition(t);
++                final InsetsSourceProvider insetsProvider = w.getControllableInsetProvider();
++                if (insetsProvider != null) {
++                    insetsProvider.updateInsetsControlPosition(w);
++                }
++            }
++            windowToken.commitPendingTransaction();
++            return;
++        }
+         if (op.mDrawTransaction != null) {
+             // Unblock the window to show its latest content.
+             windowToken.getSyncTransaction().merge(op.mDrawTransaction);
+@@ -322,32 +375,58 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         }
+     }
+ 
++    private void completeControllerIfEmpty() {
++        if (!mTargetWindowTokens.isEmpty()) {
++            return;
++        }
++        if (mDisplayContent.getAsyncRotationController() == this) {
++            mDisplayContent.finishAsyncRotationIfPossible();
++        } else {
++            onAllCompleted();
++        }
++    }
++
+     /**
+      * Notifies that the window is ready in new rotation. Returns {@code true} if all target
+      * windows have completed their rotation operations.
+      */
+     boolean completeRotation(WindowToken token) {
++        final Operation op = mTargetWindowTokens.get(token);
++        if (op == null) return false;
+         if (!mIsStartTransactionCommitted) {
+-            final Operation op = mTargetWindowTokens.get(token);
+             // The animation or draw transaction should only start after the start transaction is
+             // applied by shell (e.g. show screenshot layer). Otherwise the window will be blinking
+             // before the rotation animation starts. So store to a pending list and animate them
+             // until the transaction is committed.
+-            if (op != null) {
+-                if (DEBUG) Slog.d(TAG, "Complete set pending " + token.getTopChild());
+-                op.mIsCompletionPending = true;
++            if (DEBUG) Slog.d(TAG, "Complete set pending " + token.getTopChild());
++            op.mIsCompletionPending = true;
++            return false;
++        }
++        if (op.isSeamlessNavTransition()) {
++            if (!token.isVisible()) {
++                finishOp(token);
++                if (mTargetWindowTokens.isEmpty()) {
++                    onAllCompleted();
++                    return true;
++                }
++                return false;
++            }
++            if (op.mNavTransitionState == Operation.NAV_STATE_EXITED && op.mIsDrawReady) {
++                startNavEnterAnimation(token, op);
++            }
++            if (mTargetWindowTokens.isEmpty()) {
++                onAllCompleted();
++                return true;
+             }
+             return false;
+         }
+         if (mTransitionOp == OP_APP_SWITCH && mDisplayContent.inTransition()) {
+-            final Operation op = mTargetWindowTokens.get(token);
+-            if (op != null && op.mActions == Operation.ACTION_FADE) {
++            if (op.mActions == Operation.ACTION_FADE) {
+                 // Defer showing to onTransitionFinished().
+                 if (DEBUG) Slog.d(TAG, "Defer completion " + token.getTopChild());
+                 return false;
+             }
+         }
+-        if (!isTargetToken(token)) return false;
+         if (mHasScreenRotationAnimation || mTransitionOp != OP_LEGACY) {
+             if (DEBUG) Slog.d(TAG, "Complete directly " + token.getTopChild());
+             finishOp(token);
+@@ -374,7 +453,8 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+                 fadeWindowToken(false /* show */, windowToken, ANIMATION_TYPE_TOKEN_TRANSFORM);
+                 op.mLeash = windowToken.getAnimationLeash();
+                 if (DEBUG) Slog.d(TAG, "Start fade-out " + windowToken.getTopChild());
+-            } else if (op.mActions == Operation.ACTION_SEAMLESS) {
++            } else if (op.mActions == Operation.ACTION_SEAMLESS
++                    || op.isSeamlessNavTransition()) {
+                 op.mLeash = windowToken.mSurfaceControl;
+                 if (DEBUG) Slog.d(TAG, "Start seamless " + windowToken.getTopChild());
+             }
+@@ -396,12 +476,48 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         }
+         Slog.d(TAG, "Update original rotation " + currentRotation);
+         mOriginalRotation = currentRotation;
++        mStartTransactionSeq++;
++        for (int i = mTargetWindowTokens.size() - 1; i >= 0; i--) {
++            final Operation op = mTargetWindowTokens.valueAt(i);
++            if (!op.isSeamlessNavTransition()) continue;
++            final WindowToken token = mTargetWindowTokens.keyAt(i);
++            op.mNavAnimGeneration++;
++            op.mNavTransitionState = Operation.NAV_STATE_PREPARING;
++            op.mIsDrawReady = false;
++            op.mIsCompletionPending = false;
++            final SurfaceControl.Transaction t = token.getSyncTransaction();
++            if (op.mDrawTransaction != null) {
++                t.merge(op.mDrawTransaction);
++                op.mDrawTransaction = null;
++            }
++            token.cancelAnimation();
++            if (token.mSurfaceControl != null && token.mSurfaceControl.isValid()) {
++                clearTransform(t, token.mSurfaceControl);
++                t.setAlpha(token.mSurfaceControl, 1f);
++            }
++            for (int j = token.getChildCount() - 1; j >= 0; j--) {
++                token.getChildAt(j).flushSurfacePosition(t);
++            }
++            op.mLeash = token.mSurfaceControl;
++            token.commitPendingTransaction();
++        }
+         mDisplayContent.forAllWindows(w -> {
+-            if (w.mForceSeamlesslyRotate && w.mHasSurface
+-                    && !mTargetWindowTokens.containsKey(w.mToken)) {
+-                final Operation op = new Operation(Operation.ACTION_SEAMLESS);
+-                op.mLeash = w.mToken.mSurfaceControl;
+-                mTargetWindowTokens.put(w.mToken, op);
++            if (w.mHasSurface && !mTargetWindowTokens.containsKey(w.mToken)) {
++                if (w.mForceSeamlesslyRotate) {
++                    final Operation op = new Operation(Operation.ACTION_SEAMLESS);
++                    op.mLeash = w.mToken.mSurfaceControl;
++                    mTargetWindowTokens.put(w.mToken, op);
++                } else if (mTransitionOp == OP_CHANGE_MAY_SEAMLESS
++                        && w.mAttrs.type == TYPE_NAVIGATION_BAR
++                        && !mDisplayContent.getDisplayPolicy().navigationBarCanMove()
++                        && !mDisplayContent.mTransitionController.mNavigationBarAttachedToApp) {
++                    final int action = mDisplayContent.getWindowAnimationScaleLocked() > 0f
++                            ? Operation.ACTION_SEAMLESS_NAV_TRANSITION
++                            : Operation.ACTION_SEAMLESS;
++                    final Operation op = new Operation(action);
++                    op.mLeash = w.mToken.mSurfaceControl;
++                    mTargetWindowTokens.put(w.mToken, op);
++                }
+             }
+         }, true /* traverseTopToBottom */);
+         mRotator = null;
+@@ -497,7 +613,12 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+     /** Returns {@code true} if the window is un-rotated to original rotation. */
+     boolean hasSeamlessOperation(WindowToken token) {
+         final Operation op = mTargetWindowTokens.get(token);
+-        return op != null && (op.mActions & Operation.ACTION_SEAMLESS) != 0;
++        if (op == null) return false;
++        if ((op.mActions & Operation.ACTION_SEAMLESS) != 0) {
++            return true;
++        }
++        return op.isSeamlessNavTransition()
++                && op.mNavTransitionState != Operation.NAV_STATE_ENTERING;
+     }
+ 
+     /**
+@@ -505,11 +626,19 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+      * or seamless transformation in a rotated display.
+      */
+     boolean shouldFreezeInsetsPosition(@NonNull WindowState w) {
++        final Operation op = mTargetWindowTokens.get(w.mToken);
++        if (op == null) {
++            return false;
++        }
++        if (op.isSeamlessNavTransition()
++                && op.mNavTransitionState == Operation.NAV_STATE_ENTERING) {
++            return false;
++        }
+         // Non-change transition (OP_APP_SWITCH) and METHOD_BLAST don't use screenshot so the
+         // insets should keep original position before the window is done with new rotation.
+         return mTransitionOp != OP_LEGACY && (isSeamlessTransition()
+                 || TransitionController.SYNC_METHOD == BLASTSyncEngine.METHOD_BLAST)
+-                && canBeAsync(w.mToken) && isTargetToken(w.mToken);
++                && canBeAsync(w.mToken);
+     }
+ 
+     /** Returns true if there won't be a screen rotation animation (screenshot-based). */
+@@ -528,7 +657,8 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+             return null;
+         }
+         final Operation op = mTargetWindowTokens.get(token);
+-        if (op != null) {
++        if (op != null && !(op.isSeamlessNavTransition()
++                && op.mNavTransitionState == Operation.NAV_STATE_ENTERING)) {
+             if (op.mDrawTransaction == null) {
+                 op.mDrawTransaction = new SurfaceControl.Transaction();
+             }
+@@ -574,20 +704,27 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+             }
+         }
+ 
++        final int startSeq = ++mStartTransactionSeq;
+         // If there are windows have redrawn in new rotation but the start transaction has not
+         // been applied yet, the fade-in animation will be deferred. So once the transaction is
+         // committed, the fade-in animation can run with screen rotation animation.
+         t.addTransactionCommittedListener(new HandlerExecutor(mService.mH), () -> {
+             synchronized (mService.mGlobalLock) {
++                if (startSeq != mStartTransactionSeq) {
++                    return;
++                }
+                 if (DEBUG) Slog.d(TAG, "Start transaction is committed");
+                 mIsStartTransactionCommitted = true;
+                 for (int i = mTargetWindowTokens.size() - 1; i >= 0; i--) {
+-                    if (mTargetWindowTokens.valueAt(i).mIsCompletionPending) {
++                    final WindowToken token = mTargetWindowTokens.keyAt(i);
++                    final Operation op = mTargetWindowTokens.valueAt(i);
++                    if (op.isSeamlessNavTransition()) {
++                        startNavExitAnimation(token, op);
++                    } else if (op.mIsCompletionPending) {
+                         if (DEBUG) {
+-                            Slog.d(TAG, "Continue pending completion "
+-                                    + mTargetWindowTokens.keyAt(i).getTopChild());
++                            Slog.d(TAG, "Continue pending completion " + token.getTopChild());
+                         }
+-                        mDisplayContent.finishAsyncRotation(mTargetWindowTokens.keyAt(i));
++                        mDisplayContent.finishAsyncRotation(token);
+                     }
+                 }
+             }
+@@ -601,7 +738,9 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         for (int i = mTargetWindowTokens.size() - 1; i >= 0; i--) {
+             final Operation op = mTargetWindowTokens.valueAt(i);
+             op.mIsCompletionPending = true;
+-            if (op.isValidSeamless()) {
++            if (op.isValidSeamless()
++                    || (op.isSeamlessNavTransition() && op.mLeash != null
++                            && op.mLeash.isValid())) {
+                 Slog.d(TAG, "Transaction timeout. Clear transform for "
+                         + mTargetWindowTokens.keyAt(i).getTopChild());
+                 clearTransform(t, op.mLeash);
+@@ -625,10 +764,15 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         // transition animation (e.g. launch activity) look cleaner.
+         for (int i = mTargetWindowTokens.size() - 1; i >= 0; i--) {
+             final WindowToken token = mTargetWindowTokens.keyAt(i);
++            final Operation op = mTargetWindowTokens.valueAt(i);
+             if (!token.isVisible()) {
+                 mDisplayContent.finishAsyncRotation(token);
+                 continue;
+             }
++            if (op.isSeamlessNavTransition()) {
++                // Driven by BLAST draw barrier + Phase 1/Phase 2 animation callbacks.
++                continue;
++            }
+             for (int j = token.getChildCount() - 1; j >= 0; j--) {
+                 // Only fade in the drawn windows. If the remaining windows are drawn later,
+                 // show(WindowToken) will be called to fade in them.
+@@ -670,6 +814,10 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         if (DEBUG) Slog.d(TAG, "handleFinishDrawing " + w);
+         if (postDrawTransaction == null || !mIsSyncDrawRequested
+                 || canDrawBeforeStartTransaction(op)) {
++            if (op.isSeamlessNavTransition()
++                    && op.mNavTransitionState != Operation.NAV_STATE_ENTERING) {
++                op.mIsDrawReady = true;
++            }
+             mDisplayContent.finishAsyncRotation(w.mToken);
+             return false;
+         }
+@@ -687,6 +835,9 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         } else {
+             op.mDrawTransaction.merge(postDrawTransaction);
+         }
++        if (op.isSeamlessNavTransition()) {
++            op.mIsDrawReady = true;
++        }
+         mDisplayContent.finishAsyncRotation(w.mToken);
+         return true;
+     }
+@@ -714,12 +865,171 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         return super.getFadeOutAnimation();
+     }
+ 
++    /**
++     * Phase 1 of seamless navigation bar transition: fade out and slide slightly outward past
++     * the old physical bottom edge while keeping the new-rotation draw buffered.
++     */
++    private void startNavExitAnimation(@NonNull WindowToken windowToken, @NonNull Operation op) {
++        if (!op.isSeamlessNavTransition()
++                || op.mNavTransitionState != Operation.NAV_STATE_PREPARING) {
++            return;
++        }
++        final int currentRotation = mDisplayContent.getWindowConfiguration().getRotation();
++        final long exitDuration = getScaledDuration(NAV_SEAMLESS_EXIT_DURATION_MS);
++        if (mRotator == null || mOriginalRotation == currentRotation
++                || windowToken.getParent() == null || !windowToken.isVisible()) {
++            finishOp(windowToken);
++            completeControllerIfEmpty();
++            return;
++        }
++        if (exitDuration <= 0) {
++            op.mNavTransitionState = Operation.NAV_STATE_EXITED;
++            if (op.mIsDrawReady) {
++                finishOp(windowToken);
++                completeControllerIfEmpty();
++            } else {
++                scheduleTimeout();
++            }
++            return;
++        }
++
++        final Matrix rotatorMatrix = new Matrix();
++        mRotator.getTransform(rotatorMatrix);
++        final float exitSlidePx = NAV_SEAMLESS_EXIT_SLIDE_DP
++                * mDisplayContent.getDisplayMetrics().density;
++        final int generation = ++op.mNavAnimGeneration;
++        op.mNavTransitionState = Operation.NAV_STATE_EXITING;
++
++        final LocalAnimationAdapter.AnimationSpec exitSpec =
++                new NavSeamlessExitAnimationSpec(exitDuration, exitSlidePx, rotatorMatrix);
++        final NavExitFadeAnimationAdapter exitAdapter = new NavExitFadeAnimationAdapter(
++                exitSpec, windowToken.getSurfaceAnimationRunner(), windowToken, op, generation);
++
++        final SurfaceControl.Transaction t = windowToken.getSyncTransaction();
++        if (windowToken.mSurfaceControl != null && windowToken.mSurfaceControl.isValid()) {
++            // Transfer the un-rotation transform from the token surface onto the Phase 1 leash
++            // atomically so the two transforms never double-rotate.
++            clearTransform(t, windowToken.mSurfaceControl);
++        }
++        windowToken.startAnimation(t, exitAdapter, false /* hidden */,
++                ANIMATION_TYPE_TOKEN_TRANSFORM);
++        op.mLeash = windowToken.getAnimationLeash();
++        if (op.mLeash == null) {
++            finishOp(windowToken);
++            completeControllerIfEmpty();
++            return;
++        }
++        windowToken.commitPendingTransaction();
++        scheduleTimeout();
++    }
++
++    /**
++     * Called under {@link WindowManagerService#mGlobalLock} when Phase 1 exit finishes.
++     * Transitions to Phase 2 once the new-rotation draw is ready, or holds at alpha=0 until
++     * {@link #handleFinishDrawing} arrives.
++     */
++    private void onNavExitAnimationFinished(@NonNull WindowToken windowToken,
++            @NonNull Operation op, int generation) {
++        if (mTargetWindowTokens.get(windowToken) != op || op.mNavAnimGeneration != generation
++                || op.mNavTransitionState != Operation.NAV_STATE_EXITING) {
++            return;
++        }
++        op.mNavTransitionState = Operation.NAV_STATE_EXITED;
++        if (!windowToken.isVisible()) {
++            finishOp(windowToken);
++            completeControllerIfEmpty();
++            return;
++        }
++        if (op.mIsDrawReady) {
++            // Post Phase 2 start out of SurfaceAnimator#getFinishedCallback so Phase 1's
++            // mAnimationFinished flag update cannot clobber the newly started Phase 2 animation;
++            // the deferred Phase 1 leash remains invisible at alpha=0 during this hop.
++            mService.mH.post(() -> {
++                synchronized (mService.mGlobalLock) {
++                    if (mTargetWindowTokens.get(windowToken) == op
++                            && op.mNavAnimGeneration == generation
++                            && op.mNavTransitionState == Operation.NAV_STATE_EXITED
++                            && op.mIsDrawReady) {
++                        startNavEnterAnimation(windowToken, op);
++                    }
++                }
++            });
++        }
++    }
++
++    /**
++     * Phase 2 of seamless navigation bar transition: atomically merge the new-rotation buffer,
++     * release the frozen window position to the new bottom edge, and fade/slide in from below.
++     */
++    private void startNavEnterAnimation(@NonNull WindowToken windowToken, @NonNull Operation op) {
++        if (mTargetWindowTokens.get(windowToken) != op || !op.isSeamlessNavTransition()
++                || op.mNavTransitionState != Operation.NAV_STATE_EXITED) {
++            return;
++        }
++        final long enterDuration = getScaledDuration(NAV_SEAMLESS_ENTER_DURATION_MS);
++        if (enterDuration <= 0 || windowToken.getParent() == null || !windowToken.isVisible()) {
++            finishOp(windowToken);
++            completeControllerIfEmpty();
++            return;
++        }
++
++        final int generation = ++op.mNavAnimGeneration;
++        op.mNavTransitionState = Operation.NAV_STATE_ENTERING;
++
++        final SurfaceControl.Transaction t = windowToken.getSyncTransaction();
++        if (op.mDrawTransaction != null) {
++            t.merge(op.mDrawTransaction);
++            op.mDrawTransaction = null;
++        }
++        if (windowToken.mSurfaceControl != null && windowToken.mSurfaceControl.isValid()) {
++            clearTransform(t, windowToken.mSurfaceControl);
++        }
++        for (int i = windowToken.getChildCount() - 1; i >= 0; i--) {
++            final WindowState w = windowToken.getChildAt(i);
++            w.flushSurfacePosition(t);
++            final InsetsSourceProvider insetsProvider = w.getControllableInsetProvider();
++            if (insetsProvider != null) {
++                insetsProvider.updateInsetsControlPosition(w);
++            }
++        }
++
++        final float enterSlidePx = NAV_SEAMLESS_ENTER_SLIDE_DP
++                * mDisplayContent.getDisplayMetrics().density;
++        final LocalAnimationAdapter.AnimationSpec enterSpec =
++                new NavSeamlessEnterAnimationSpec(enterDuration, enterSlidePx);
++        final FadeAnimationAdapter enterAdapter = new FadeAnimationAdapter(
++                enterSpec, windowToken.getSurfaceAnimationRunner(), true /* show */, windowToken);
++        windowToken.startAnimation(t, enterAdapter, true /* hidden */,
++                ANIMATION_TYPE_TOKEN_TRANSFORM,
++                (type, anim) -> onNavEnterAnimationFinished(windowToken, op, generation));
++        op.mLeash = windowToken.getAnimationLeash();
++        if (op.mLeash == null) {
++            mTargetWindowTokens.remove(windowToken);
++            completeControllerIfEmpty();
++            return;
++        }
++        windowToken.commitPendingTransaction();
++    }
++
++    /** Called under {@link WindowManagerService#mGlobalLock} after Phase 2 leash is destroyed. */
++    private void onNavEnterAnimationFinished(@NonNull WindowToken windowToken,
++            @NonNull Operation op, int generation) {
++        if (mTargetWindowTokens.get(windowToken) != op || op.mNavAnimGeneration != generation
++                || op.mNavTransitionState != Operation.NAV_STATE_ENTERING) {
++            return;
++        }
++        mTargetWindowTokens.remove(windowToken);
++        completeControllerIfEmpty();
++    }
++
+     /**
+      * Returns {@code true} if the corresponding window can draw its latest content before the
+      * start transaction of rotation transition is applied.
+      */
+     private boolean canDrawBeforeStartTransaction(Operation op) {
+-        return (op.mActions & Operation.ACTION_SEAMLESS) == 0;
++        return (op.mActions & Operation.ACTION_SEAMLESS) == 0
++                && !(op.isSeamlessNavTransition()
++                        && op.mNavTransitionState != Operation.NAV_STATE_ENTERING);
+     }
+ 
+     void dump(PrintWriter pw, String prefix) {
+@@ -732,21 +1042,157 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+         pw.println(prefix + "mTargetWindowTokens=" + mTargetWindowTokens);
+     }
+ 
++    private final class NavExitFadeAnimationAdapter extends FadeAnimationAdapter {
++        private final Operation mOperation;
++        private final int mGeneration;
++
++        NavExitFadeAnimationAdapter(@NonNull LocalAnimationAdapter.AnimationSpec animationSpec,
++                @NonNull SurfaceAnimationRunner surfaceAnimationRunner,
++                @NonNull WindowToken token, @NonNull Operation operation, int generation) {
++            super(animationSpec, surfaceAnimationRunner, false /* show */, token);
++            mOperation = operation;
++            mGeneration = generation;
++        }
++
++        @Override
++        public boolean shouldDeferAnimationFinish(@NonNull Runnable endDeferFinishCallback) {
++            onNavExitAnimationFinished(mToken, mOperation, mGeneration);
++            // Keep the alpha=0 exit leash alive until Phase 2 replaces it or completeAll() runs.
++            return true;
++        }
++    }
++
++    private static final class NavSeamlessExitAnimationSpec
++            implements LocalAnimationAdapter.AnimationSpec {
++        private final long mDurationMs;
++        private final float mSlidePx;
++        private final Matrix mBaseMatrix;
++        private final Matrix mTmpMatrix = new Matrix();
++        private final float[] mTmpFloats = new float[9];
++
++        NavSeamlessExitAnimationSpec(long durationMs, float slidePx, @NonNull Matrix baseMatrix) {
++            mDurationMs = durationMs;
++            mSlidePx = slidePx;
++            mBaseMatrix = new Matrix(baseMatrix);
++        }
++
++        @Override
++        public boolean getShowWallpaper() {
++            return true;
++        }
++
++        @Override
++        public long getDuration() {
++            return mDurationMs;
++        }
++
++        @Override
++        public void apply(@NonNull SurfaceControl.Transaction t, @NonNull SurfaceControl leash,
++                long currentPlayTime) {
++            final float fraction = mDurationMs > 0
++                    ? Math.max(0f, Math.min(1f, (float) currentPlayTime / mDurationMs))
++                    : 1f;
++            final float p = NAV_SEAMLESS_EXIT_INTERPOLATOR.getInterpolation(fraction);
++            // preTranslate applies the downward offset in the old logical coordinate space before
++            // mBaseMatrix maps it into the new display coordinate space, sliding outward past the
++            // old physical bottom edge for every rotation delta.
++            mTmpMatrix.set(mBaseMatrix);
++            mTmpMatrix.preTranslate(0f, mSlidePx * p);
++            t.setMatrix(leash, mTmpMatrix, mTmpFloats);
++            t.setAlpha(leash, 1f - p);
++        }
++
++        @Override
++        public void dump(@NonNull PrintWriter pw, @NonNull String prefix) {
++            pw.println(prefix + "NavSeamlessExitAnimationSpec{duration=" + mDurationMs
++                    + ", slidePx=" + mSlidePx + "}");
++        }
++
++        @Override
++        public void dumpDebugInner(@NonNull ProtoOutputStream proto) {
++            final long token = proto.start(WINDOW);
++            proto.write(ANIMATION, "NavSeamlessExitAnimationSpec");
++            proto.end(token);
++        }
++    }
++
++    private static final class NavSeamlessEnterAnimationSpec
++            implements LocalAnimationAdapter.AnimationSpec {
++        private final long mDurationMs;
++        private final float mSlidePx;
++
++        NavSeamlessEnterAnimationSpec(long durationMs, float slidePx) {
++            mDurationMs = durationMs;
++            mSlidePx = slidePx;
++        }
++
++        @Override
++        public boolean getShowWallpaper() {
++            return true;
++        }
++
++        @Override
++        public long getDuration() {
++            return mDurationMs;
++        }
++
++        @Override
++        public void apply(@NonNull SurfaceControl.Transaction t, @NonNull SurfaceControl leash,
++                long currentPlayTime) {
++            final float fraction = mDurationMs > 0
++                    ? Math.max(0f, Math.min(1f, (float) currentPlayTime / mDurationMs))
++                    : 1f;
++            final float p = NAV_SEAMLESS_ENTER_INTERPOLATOR.getInterpolation(fraction);
++            t.setMatrix(leash, 1f, 0f, 0f, 1f);
++            t.setPosition(leash, 0f, mSlidePx * (1f - p));
++            t.setAlpha(leash, p);
++        }
++
++        @Override
++        public void dump(@NonNull PrintWriter pw, @NonNull String prefix) {
++            pw.println(prefix + "NavSeamlessEnterAnimationSpec{duration=" + mDurationMs
++                    + ", slidePx=" + mSlidePx + "}");
++        }
++
++        @Override
++        public void dumpDebugInner(@NonNull ProtoOutputStream proto) {
++            final long token = proto.start(WINDOW);
++            proto.write(ANIMATION, "NavSeamlessEnterAnimationSpec");
++            proto.end(token);
++        }
++    }
++
+     /** The operation to control the rotation appearance associated with window token. */
+     private static class Operation {
+         @Retention(RetentionPolicy.SOURCE)
+-        @IntDef(flag = true, value = { ACTION_SEAMLESS, ACTION_FADE, ACTION_TOGGLE_IME })
++        @IntDef(flag = true, value = {
++                ACTION_SEAMLESS, ACTION_FADE, ACTION_TOGGLE_IME, ACTION_SEAMLESS_NAV_TRANSITION
++        })
+         @interface Action {}
+ 
+         static final int ACTION_SEAMLESS = 1;
+         static final int ACTION_FADE = 1 << 1;
+         /** The action to toggle the IME window appearance. It can only be used exclusively. */
+         static final int ACTION_TOGGLE_IME = 1 << 2;
++        /** Two-phase exit-and-enter transition for navigation bar during seamless rotation. */
++        static final int ACTION_SEAMLESS_NAV_TRANSITION = 1 << 3;
++
++        static final int NAV_STATE_PREPARING = 0;
++        static final int NAV_STATE_EXITING = 1;
++        static final int NAV_STATE_EXITED = 2;
++        static final int NAV_STATE_ENTERING = 3;
++
+         final @Action int mActions;
+         /** The leash of window token. It can be animation leash or the token itself. */
+         SurfaceControl mLeash;
+         /** Whether the window is drawn before the transition starts. */
+         boolean mIsCompletionPending;
++        /** Sub-state for {@link #ACTION_SEAMLESS_NAV_TRANSITION}. */
++        int mNavTransitionState;
++        /** Whether the window has finished drawing in the new rotation. */
++        boolean mIsDrawReady;
++        /** Generation token to ignore stale animation callbacks after cancel/reset. */
++        int mNavAnimGeneration;
+ 
+         /**
+          * The sync transaction of the target window. It is used when the display has rotated but
+@@ -764,9 +1210,17 @@ class AsyncRotationController extends FadeAnimationController implements Consume
+             return (mActions & ACTION_SEAMLESS) != 0 && mLeash != null && mLeash.isValid();
+         }
+ 
++        boolean isSeamlessNavTransition() {
++            return (mActions & ACTION_SEAMLESS_NAV_TRANSITION) != 0;
++        }
++
+         @Override
+         public String toString() {
+-            return "Operation{a=" + mActions + " pending=" + mIsCompletionPending + '}';
++            return "Operation{a=" + mActions + " pending=" + mIsCompletionPending
++                    + (isSeamlessNavTransition()
++                            ? " navState=" + mNavTransitionState + " drawReady=" + mIsDrawReady
++                            : "")
++                    + '}';
+         }
+     }
+ }
+diff --git a/services/core/java/com/android/server/wm/SeamlessRotator.java b/services/core/java/com/android/server/wm/SeamlessRotator.java
+index 8f0f686..cef51d0 100644
+--- a/services/core/java/com/android/server/wm/SeamlessRotator.java
++++ b/services/core/java/com/android/server/wm/SeamlessRotator.java
+@@ -86,6 +86,10 @@ public class SeamlessRotator {
+         t.setMatrix(sc, mTransform, mFloat9);
+     }
+ 
++    void getTransform(Matrix out) {
++        out.set(mTransform);
++    }
++
+     /**
+      * Returns the rotation of the display before it started rotating.
+      *
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+index da4da6a..c70f234 100644
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -5574,6 +5574,33 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+         }
+     }
+ 
++    /**
++     * Immediately synchronizes this window's surface position to its latest frame into {@code t}
++     * without deferring to a subsequent draw, used when a seamless rotation transform is released
++     * together with an already-captured draw transaction.
++     */
++    void flushSurfacePosition(Transaction t) {
++        if (mSurfaceControl == null || !mSurfaceControl.isValid() || mSurfaceAnimator.hasLeash()) {
++            return;
++        }
++        transformFrameToSurfacePosition(mWindowFrames.mFrame.left, mWindowFrames.mFrame.top,
++                mSurfacePosition);
++        if (mWallpaperScale != 1f) {
++            final Rect bounds = getParentFrame();
++            Matrix matrix = mTmpMatrix;
++            matrix.setTranslate(mXOffset, mYOffset);
++            matrix.postScale(mWallpaperScale, mWallpaperScale, bounds.exactCenterX(),
++                    bounds.exactCenterY());
++            matrix.getValues(mTmpMatrixArray);
++            mSurfacePosition.offset(Math.round(mTmpMatrixArray[Matrix.MTRANS_X]),
++                    Math.round(mTmpMatrixArray[Matrix.MTRANS_Y]));
++        } else {
++            mSurfacePosition.offset(mXOffset, mYOffset);
++        }
++        mLastSurfacePosition.set(mSurfacePosition.x, mSurfacePosition.y);
++        t.setPosition(mSurfaceControl, mSurfacePosition.x, mSurfacePosition.y);
++    }
++
+     void transformFrameToSurfacePosition(int left, int top, Point outPoint) {
+         outPoint.set(left, top);
+ 

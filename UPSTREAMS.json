@@ -34,7 +34,7 @@
       "upstream": "https://github.com/PixelOS-AOSP/android_frameworks_base",
       "base_commit": "f376ff5c61fa9d137d8afa304e89c2d715497bf5",
       "patch": "patches/platform/frameworks__base.patch",
-      "description": "Add config_enableDesktopFirstOnDefaultDisplay resource for touch-first internal-display desktop mode policy."
+      "description": "Add config_enableDesktopFirstOnDefaultDisplay resource for touch-first internal-display desktop mode policy, and add a two-phase exit/enter rotation transition for non-movable TYPE_NAVIGATION_BAR windows (e.g. tablet Taskbar stashed handle) during seamless display rotation in AsyncRotationController."
     },
     {
       "path": "hardware/qcom-caf/thermal",
