@@ -18,7 +18,7 @@ Prebuilt flashable ROM packages, companion Fastboot images (`boot`, `dtbo`, `ini
 
 ## Key Adaptations & Fixes
 
-### 1. PixelOS 17 / Android 17 Upstream Bug Fixes & HyperOS 4 Adaptation
+### 1. PixelOS 17 / Android 17 Upstream Bug Fixes & HyperOS 4 Bringup
 
 - **Fix Android 17 Hardware Video / Dolby Codec2 HAL Crash (`patches/platform/frameworks__av.patch`)**
   - Stock HyperOS 4 retains the Android 14 GRF vendor ABI, where prebuilt vendor C2 HAL services (`vendor.qti.media.c2@1.0-service`, `c2audio`, `dolbycodec2`, etc.) allocate `0x108` (264 bytes) for `ComponentStore`. Upstream Android 17 `libcodec2_hidl@1.{0,1,2}.so` added `mParamReflectors` and `mMultiAccessUnitReflector`, growing the struct to `0x120` and causing a 24-byte heap buffer overflow at startup (`__cfi_check_fail` SIGTRAP or `SIGSEGV`).
@@ -35,14 +35,44 @@ Prebuilt flashable ROM packages, companion Fastboot images (`boot`, `dtbo`, `ini
   - Updated `BOARD_SUPER_PARTITION_SIZE` to the measured hardware size of `11,274,289,152` bytes (10.5 GiB) to fit full PixelOS GMS cleanly.
   - Updated proprietary file lists and fixups for OS4: `com.google.android.widevine.lazy.apex`, `vendor.qti.hardware.wifidisplaysession_aidl-V2-ndk.so`, `libwfdparserlite.so`, 21 OS4 firmware images, and `2026-10-01` Vendor/Boot SPL.
 
-### 2. Hardware & Peripheral Fixes Inherited from LineageOS 24.0 Community
+### 2. Tablet Camera (Aperture) & Seamless Rotation Transitions
 
-- Quad stereo speaker & Bluetooth A2DP routing away from the broken `deep_buffer` path
-- `dtbo.img` panel refresh rate patching (`144 / 120 / 90 / 60 Hz`) and CliffsP (`642`) / Cliffs7P (`643`) thermal HAL entries
-- Native Xiaomi Focus Keyboard `MiDevAuth` authentication bridge, hardware-confirmed Caps Lock LED indicator, and `Off / 20 / 60 / 100` backlight app & Quick Settings tile (`UkeKeyboardBacklight`)
-- Automatic soft-keyboard control for Bluetooth / Pogo / USB physical keyboards (`UkeImeAuto`), plus soft-keyboard and desktop-mode Quick Settings tiles (`UkeSoftKeyboardTile` / `UkeDesktopModeTile`)
-- Touch-first internal-display desktop mode policy (`config_enableDesktopFirstOnDefaultDisplay` in `frameworks/base`)
-- `bionic` / `build/soong` / `prebuilts/clang` / `vendor/lineage` sandboxed kernel-header cleaning fixes and `SOONG_GOGC` / `SOONG_GOMEMLIMIT` memory controls
+- **LineageOS Aperture Tablet Layout, Rotation Compensation & Zero-Interrupt Transitions (`patches/platform/packages__apps__Aperture.patch`)**
+  - **Display-Rotation Compensation**: tracks active display `Surface` rotation to offset UI controls and `LevelerView` under Android 16+/17 large-screen free rotation, keeping buttons, sliders, island chip, capture preview, and leveler upright across auto-rotate, rotation lock, split-screen, desktop mode, and lockscreen camera.
+  - **Adaptive Landscape Right-Rail Layout**: adapts camera controls onto a right-edge rail in-place within a single view tree (without recreating `CameraActivity` or interrupting video recording), expanding the landscape 4:3 viewfinder area to ~80.0% (and 16:9 to ~60.0%) on the 3200×2136 panel with orientation-aware `WindowInsets`.
+  - **Seamless Rotation & Auto-Rotate Debounce**: enables `WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS` to avoid full-screen screenshot spin, and debounces non-zero UI rotation compensation (750 ms) on large screens while auto-rotate is enabled (keeping 0 ms compensation when rotation is locked and real-time `LevelerView` tracking).
+  - **Zero-Rebind Viewfinder (`ApertureCameraController`)**: avoids tearing down and rebinding the CameraX `CameraGraph` when `ViewPort.FIT` changes dimensions, achieving 0 ms zero-interruption live preview across rotations.
+  - **Synchronized FLIP & Orbital Transitions (`RotationTransitionController`)**: captures live visual coordinates and applies pre-draw inversion (zero 1-frame flash) for Choreographer-synced FLIP (340 ms adjacent-edge) and L6 squircle-perimeter orbital (430 ms cross-screen) button transitions, synchronized with smooth size/position FLIP transitions on the live viewfinder (`SurfaceView`) and aligned overlays (grid, blur, leveler, countdown).
+- **Bottom Gesture Handle Seamless Rotation Animation (`patches/platform/frameworks__base.patch`)**
+  - Extends WM Core (`AsyncRotationController`, `SeamlessRotator`, `WindowState`) to animate non-movable `TYPE_NAVIGATION_BAR` windows (tablet `Taskbar` gesture handle) during seamless display rotation with a two-phase transition: 90 ms fade-out & slight downward slide on the old bottom edge, followed by 170 ms fade-in & upward slide on the new bottom edge.
+  - Compatible with stashed/unstashed Taskbar and 3-button navigation, while preserving the touch-first internal-display desktop mode policy (`config_enableDesktopFirstOnDefaultDisplay`).
+
+### 3. System Settings & Localization Fixes
+
+- **About Device → Regulatory Labels (`patches/device/device__xiaomi__uke.patch`, `overlay/device/xiaomi/uke/overlays/SettingsResUke`)**
+  - Extracts stock HyperOS 4 `product/overlay/SettingsRroDeviceTypeOverlay.apk` via `EXTRACT_ONLY;FILEGROUP=uke_stock_settings_rro_apk` without installing the stock MIUI overlay APK.
+  - Soong `genrule` (`zip2zip`) repackages only the CN `2410CRP4CC` light/dark (`xhdpi`/`xxhdpi`/`xxxhdpi` & `night-*`) regulatory PNGs into `SettingsResUke` (`config_show_regulatory_info=true`), keeping zero binary assets in git.
+- **Fix Crash & RescueParty Reboot on About Device → Radio Info (`patches/platform/packages__apps__Settings.patch`, `patches/platform/packages__services__Telephony.patch`)**
+  - On Wi-Fi-only `uke` (`ro.radio.noril=yes`, no `FEATURE_TELEPHONY`), launching the unguarded PixelOS Radio Info entry crashed persistent `com.android.phone`, closing Settings on first tap and triggering a `RescueParty` reboot on repeated taps.
+  - Two-layer defense-in-depth fix: `packages/apps/Settings` binds `RadioInfoPreferenceController` to `radio_info_settings` and guards `TestingSettings` to hide the entry (including search and restricted users) on non-telephony devices; `packages/services/Telephony` guards exported `RadioInfo` and `PhoneInformationV2` activities with `PhoneInformationUtil.isTelephonySupported()` so direct intents exit cleanly.
+- **System → Focus Keyboard (`UkeKeyboardBacklight`) Settings Icon & Simplified Chinese (`overlay/device/xiaomi/uke/keyboardbacklight`)**
+  - Added an adaptive light/dark Material vector Settings icon (`ic_settings_keyboard_backlight` with `com.android.settings.icon_tintable="true"`, keeping `ic_keyboard` for the Quick Settings tile) and complete Simplified Chinese (`zh-rCN`) localization titled **悬浮键盘** (`Focus Keyboard` in English).
+
+### 4. Hardware & Peripheral Fixes
+
+- **Align Hardware Tri-Color LED to Stock Camera Privacy Green Indicator (`patches/device/device__xiaomi__sm8635-common.patch`, `overlay/device/xiaomi/uke/overlays/FrameworksResUke`)**
+  - Updated the `sm8635-common` AIDL v2 Lights HAL to stop advertising charging/notification lights (`BATTERY`, `NOTIFICATIONS`, `ATTENTION`) and expose `LightType::CAMERA` only (clearing the default `timer` trigger cleanly).
+  - Disabled `config_intrusiveNotificationLed` / zeroed `config_deviceLightCapabilities` in common overlays, and configured AOSP `CameraPrivacyLightController` in `FrameworksResUke` with the stock HyperOS 4 camera privacy green (`#ff004b00`, green=75/255).
+- **Connection-Aware Nanosic Pogo HID Binding — Eliminate Phantom Boot Cursor (`patches/device/device__xiaomi__sm8635-common.patch`, `overlay/device/xiaomi/sm8635-common/{init,sepolicy}`)**
+  - `nanosic_driver.ko` unconditionally registers virtual HID devices `00A1`–`00A4` at probe, causing Android 17 `PointerChoreographer` to display a persistent mouse cursor at boot even with no peripherals attached.
+  - Added a least-privilege `vendor.uke-keyboard-hid` daemon (`uke-keyboard-hid.sh` + scoped SELinux policy) started at `post-fs-data` that keeps virtual mouse `0006:15D9:00A2` permanently unbound (matching stock HyperOS 4) and dynamically binds `00A1`/`00A3`/`00A4` only while the magnetic keyboard is physically attached (`Connected=[1]`).
+- **Inherited from LineageOS 24.0 Community**
+  - Quad stereo speaker & Bluetooth A2DP routing away from the broken `deep_buffer` path
+  - `dtbo.img` panel refresh rate patching (`144 / 120 / 90 / 60 Hz`) and CliffsP (`642`) / Cliffs7P (`643`) thermal HAL entries
+  - Native Xiaomi Focus Keyboard `MiDevAuth` authentication bridge, hardware-confirmed Caps Lock LED indicator, and `Off / 20 / 60 / 100` backlight app & Quick Settings tile (`UkeKeyboardBacklight`)
+  - Automatic soft-keyboard control for Bluetooth / Pogo / USB physical keyboards (`UkeImeAuto`), plus soft-keyboard and desktop-mode Quick Settings tiles (`UkeSoftKeyboardTile` / `UkeDesktopModeTile`)
+  - Touch-first internal-display desktop mode policy (`config_enableDesktopFirstOnDefaultDisplay` in `frameworks/base`)
+  - `bionic` / `build/soong` / `prebuilts/clang` / `vendor/lineage` sandboxed kernel-header cleaning fixes and `SOONG_GOGC` / `SOONG_GOMEMLIMIT` memory controls
 
 ---
 
@@ -52,10 +82,10 @@ Prebuilt flashable ROM packages, companion Fastboot images (`boot`, `dtbo`, `ini
 .
 ├── local_manifests/
 │   └── uke.xml                  # Local manifest for PixelOS hardware/xiaomi & pinned Xiaomi Pad 7 upstream repos
-├── patches/
-│   ├── platform/                # PixelOS / AOSP / LineageOS upstream fixes & platform patches (7 repos)
+├── patches/                     # 13 total patches (10 platform + 3 device)
+│   ├── platform/                # PixelOS / AOSP / LineageOS upstream fixes & platform patches (10 repos)
 │   └── device/                  # Patches for device/xiaomi/{uke,sm8635-common,uke-kernel} (3 repos)
-├── overlay/                     # Added pure-text source files (custom_uke.mk, PixelLauncherResUke, keyboard/tiles/UkeImeAuto, etc.)
+├── overlay/                     # 70 pure-text source files (overlays, Focus Keyboard/HID/backlight, QS tiles, UkeImeAuto)
 ├── scripts/
 │   └── apply_patches.py         # Preflight (--check), apply (--apply), and revert (--revert) helper script
 ├── UPSTREAMS.json               # Exact verified upstream URLs and base commit SHAs
@@ -65,6 +95,36 @@ Prebuilt flashable ROM packages, companion Fastboot images (`boot`, `dtbo`, `ini
 ├── NOTICE                       # Upstream attributions & notices
 └── LICENSES/                    # Full Apache-2.0 and JohnnyFFM MIT license texts
 ```
+
+### Patch & Overlay Inventory
+
+- **Platform Patches (`patches/platform/`, 10 repos)**
+
+  | Target Repository | Patch File | Summary |
+  | --- | --- | --- |
+  | `bionic` | `bionic.patch` | Expose `bionic_clean_header` filegroup for sandboxed header cleaning |
+  | `build/soong` | `build__soong.patch` | Handle absolute out-dir paths and forward `SOONG_GOGC` / `SOONG_GOMEMLIMIT` |
+  | `frameworks/av` | `frameworks__av.patch` | Preserve Android 14 GRF `ComponentStore` ABI (`0x108`) for vendor C2 HALs |
+  | `frameworks/base` | `frameworks__base.patch` | Touch-first desktop mode config & seamless-rotation animation for non-movable nav bar |
+  | `hardware/qcom-caf/thermal` | `hardware__qcom-caf__thermal.patch` | Add CliffsP (`642`) / Cliffs7P (`643`) SoC IDs to QCOM thermal HAL |
+  | `packages/apps/Aperture` | `packages__apps__Aperture.patch` | Large-screen rotation compensation, adaptive landscape right-rail, seamless rotation, zero-rebind `ApertureCameraController`, and FLIP/orbital transitions |
+  | `packages/apps/Settings` | `packages__apps__Settings.patch` | Hide Radio Info in About Device, search, and `TestingSettings` on non-telephony devices |
+  | `packages/services/Telephony` | `packages__services__Telephony.patch` | Guard exported `RadioInfo` / `PhoneInformationV2` activities on non-telephony devices |
+  | `prebuilts/clang/host/linux-x86` | `prebuilts__clang__host__linux-x86.patch` | Expose `lineage_clean_headers_py_clang` filegroup for sandboxed header cleaning |
+  | `vendor/lineage` | `vendor__lineage.patch` | Declare sandbox tool/header inputs for `clean_headers.sh` in `lineage_generator` |
+
+- **Device Patches (`patches/device/`, 3 repos)**
+
+  | Target Repository | Patch File | Summary |
+  | --- | --- | --- |
+  | `device/xiaomi/uke` | `device__xiaomi__uke.patch` | `custom_uke` product wiring, `PixelLauncherResUke` & `SettingsResUke` (`EXTRACT_ONLY;FILEGROUP` regulatory labels), default auto-rotate, OS4.0.4.0 lists, `system_dlkm` install fix, keyboard/IME/QS tile packages |
+  | `device/xiaomi/sm8635-common` | `device__xiaomi__sm8635-common.patch` | OS4 static Adreno props, 10.5 GiB super & `2026-10-01` SPL, OS4 blob fixups, `deep_buffer` removal, connection-aware Nanosic HID binding & SELinux/VINTF, camera-only privacy LED HAL |
+  | `device/xiaomi/uke-kernel` | `device__xiaomi__uke-kernel.patch` | Use local prebuilt `extract_dtb` and `fdtget` in `extract-files.sh` |
+
+- **Source Overlays (`overlay/`, 70 pure-text files)**
+  - `overlay/device/xiaomi/sm8635-common/` (23 files): Nanosic keyboard IDC, init scripts (`uke-keyboard-auth.sh`, `uke-keyboard-backlight.sh`, `uke-keyboard-capslock.sh`, `uke-keyboard-hid.sh`), `midevauth` AIDL/token helper, and vendor/private SELinux policies.
+  - `overlay/device/xiaomi/uke/` (39 files): `custom_uke.mk`, `overlays/{FrameworksResUke,FrameworksResUkeDesktopDisabled,PixelLauncherResUke,SettingsResUke}`, `keyboardbacklight` (with Material Settings icon & `zh-rCN` localization), `desktopmodetile`, `softkeyboardtile`, and `UkeImeAuto` privapp permissions.
+  - `overlay/packages/apps/UkeImeAuto/` (8 files): automatic soft-keyboard management helper for Bluetooth / Pogo / USB physical keyboards.
 
 ---
 
@@ -109,7 +169,7 @@ repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j$(nproc)
 ### 2. Apply Platform Fixes, Device Patches & Source Overlays
 
 ```bash
-# Dry-run preflight check (verifies all 10 patches and 63 overlay files)
+# Dry-run preflight check (verifies all 13 patches and 70 overlay files)
 python3 ~/xiaomi-uke-pixelos/scripts/apply_patches.py --root ~/pixelos-uke --check
 
 # Apply after PREFLIGHT_PASS
@@ -128,7 +188,8 @@ cd ~/pixelos-uke
 # 1) Extract OS4 kernel, DTBs, refresh-rate-patched DTBO, and ramdisk/vendor/system DLKM modules
 (cd device/xiaomi/uke-kernel && ./extract-files.sh /path/to/uke-ota_full-OS4.0.4.0.XOZCNXM.zip)
 
-# 2) Extract sm8635-common & uke vendor blobs and 21 OS4 firmware images
+# 2) Extract sm8635-common & uke vendor blobs, 21 OS4 firmware images, and stock SettingsRroDeviceTypeOverlay.apk
+#    (EXTRACT_ONLY for Soong zip2zip to package CN 2410CRP4CC regulatory labels into SettingsResUke)
 (cd device/xiaomi/uke && ./extract-files.py /path/to/uke-ota_full-OS4.0.4.0.XOZCNXM.zip)
 ```
 

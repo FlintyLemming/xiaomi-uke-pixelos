@@ -35,14 +35,44 @@
   - 将 `BOARD_SUPER_PARTITION_SIZE` 调整为硬件实测大小 `11,274,289,152` 字节（10.5 GiB），满足 PixelOS 完整 GMS 空间需求。
   - 更新专有清单与修补规则以适配 OS4：`com.google.android.widevine.lazy.apex`、`vendor.qti.hardware.wifidisplaysession_aidl-V2-ndk.so`、`libwfdparserlite.so`、21 个 OS4 底层固件镜像以及 `2026-10-01` Vendor/Boot 安全补丁日期。
 
-### 2. 继承自 LineageOS 24.0 社区的硬件与外设修复
+### 2. 平板相机（Aperture）与无缝旋转动效优化
 
-- 四扬声器立体声与蓝牙 A2DP 脱离异常 `deep_buffer` 路由
-- `dtbo.img` 屏幕刷新率表修补（支持 `144 / 120 / 90 / 60 Hz`）与 CliffsP (`642`) / Cliffs7P (`643`) 温控配置
-- 小米焦点键盘原生 `MiDevAuth` 鉴权桥接、硬件确认 Caps Lock 指示灯，以及 `Off / 20 / 60 / 100` 背光控制 App 与快捷磁贴（`UkeKeyboardBacklight`）
-- 蓝牙 / Pogo / USB 外接物理键盘自动软键盘管理（`UkeImeAuto`）、软键盘与桌面模式快捷磁贴（`UkeSoftKeyboardTile` / `UkeDesktopModeTile`）
-- `frameworks/base` 触控优先默认显示桌面模式策略（`config_enableDesktopFirstOnDefaultDisplay`）
-- `bionic` / `build/soong` / `prebuilts/clang` / `vendor/lineage` 沙箱头文件清理与 `SOONG_GOGC` / `SOONG_GOMEMLIMIT` 内存控制补丁
+- **LineageOS Aperture 平板布局、旋转补偿与零中断过渡动效（`patches/platform/packages__apps__Aperture.patch`）**
+  - **大屏显示方向补偿**：跟踪当前显示的 `Surface` 旋转角并对 UI 控件与水平仪（`LevelerView`）进行方向补偿，解决 Android 16+/17 大屏自由旋转下的图标与水平仪倒置问题，覆盖自动旋转、旋转锁定、分屏、桌面模式与锁屏相机。
+  - **单 View 树自适应横屏右侧栏布局**：横屏时在原位将相机控件栏与模式选择器重组为右侧栏（不重建 `CameraActivity`，不中断录像），配合分方向 `WindowInsets` 处理，在 3200×2136 屏幕上将横屏 4:3 取景面积显著提升至 ~80.0%（16:9 约 60.0%）。
+  - **无缝旋转与自动旋转防抖**：启用 `WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS` 跳过系统全屏截图旋转动画；大屏开启自动旋转时对非零 UI 补偿增加 750 ms 防抖（旋转锁定时保持 0 ms 实时补偿，`LevelerView` 始终实时响应）。
+  - **取景零重绑（`ApertureCameraController`）**：在 `ViewPort.FIT` 尺寸变化时跳过 CameraX `CameraGraph` 销毁与重建，实现旋转过程中 0 ms 零中断实时取景。
+  - **控件与取景框同步过渡动效（`RotationTransitionController`）**：在预绘制阶段（`OnPreDrawListener`）零闪跳反算起始位置与角度，以 Choreographer 同步驱动邻边 90° 直线 FLIP（340 ms）与跨屏 L6 超椭圆沿边轨道（430 ms）按钮过渡，并同步实现实时取景框（`SurfaceView`）及对齐覆盖层（网格/虚化/水平仪/倒计时）的宽高位置平滑过渡。
+- **底部手势小横条无缝旋转过渡动画（`patches/platform/frameworks__base.patch`）**
+  - 在 WM Core（`AsyncRotationController` / `SeamlessRotator` / `WindowState`）为平板不可移动 `TYPE_NAVIGATION_BAR`（`Taskbar` 手势小横条）增加无缝旋转下的两段式过渡动画：旧底边 90 ms 淡出微沉 → 新底边 170 ms 淡入上浮。
+  - 兼容 Taskbar 折叠态/展开态及 3 键导航，同时完整保留原有的触控优先内部显示桌面模式补丁（`config_enableDesktopFirstOnDefaultDisplay`）。
+
+### 3. 系统设置与本地化修复
+
+- **关于本机 → 监管信息标签（`patches/device/device__xiaomi__uke.patch`、`overlay/device/xiaomi/uke/overlays/SettingsResUke`）**
+  - 通过 `device/xiaomi/uke/proprietary-files.txt` 的 `EXTRACT_ONLY;FILEGROUP=uke_stock_settings_rro_apk` 从原厂 HyperOS 4 自动提取 `product/overlay/SettingsRroDeviceTypeOverlay.apk`（仅作构建输入，不安装原厂 MIUI RRO）。
+  - 经 Soong `genrule`（`zip2zip`）仅抽取国行 `2410CRP4CC` 浅/深色（`xhdpi`/`xxhdpi`/`xxxhdpi` 与 `night-*`）监管标签 PNG 编译进 `SettingsResUke`（`config_show_regulatory_info=true`），保持本仓库零二进制文件。
+- **修复关于本机 → 移动网络信息点击闪退与连续点击触发重启（`patches/platform/packages__apps__Settings.patch`、`patches/platform/packages__services__Telephony.patch`）**
+  - 纯 Wi-Fi 版 `uke`（`ro.radio.noril=yes`、无 `FEATURE_TELEPHONY`）上，点击 PixelOS 未加守卫的移动网络信息入口会令常驻进程 `com.android.phone` 崩溃，首次点击致设置关闭、连续点击触发 `RescueParty` 重启。
+  - 两层纵深防御修复：`packages/apps/Settings` 绑定 `RadioInfoPreferenceController` 并为 `TestingSettings` 添加非蜂窝设备守卫，在关于本机、设置搜索与测试菜单中隐藏该入口；`packages/services/Telephony` 在导出的 `RadioInfo` / `PhoneInformationV2` 入口增加 `PhoneInformationUtil.isTelephonySupported()` 守卫，确保直接调用也能安全退出。
+- **系统 → 悬浮键盘（`UkeKeyboardBacklight`）设置图标与简体中文翻译（`overlay/device/xiaomi/uke/keyboardbacklight`）**
+  - 补齐深/浅色自适应 Material 矢量设置图标（`ic_settings_keyboard_backlight` + `com.android.settings.icon_tintable="true"`，快捷磁贴继续保留 `ic_keyboard`）及完整简体中文（`zh-rCN`）翻译，中文界面统一命名为**悬浮键盘**（英文为 `Focus Keyboard`）。
+
+### 4. 硬件与外设适配修复
+
+- **硬件三色灯对齐原厂相机隐私绿灯（`patches/device/device__xiaomi__sm8635-common.patch`、`overlay/device/xiaomi/uke/overlays/FrameworksResUke`）**
+  - 修改 `sm8635-common` AIDL v2 Lights HAL，停止声明充电/通知/提示灯（`BATTERY`、`NOTIFICATIONS`、`ATTENTION`），仅保留 `LightType::CAMERA`（写入亮度前清零默认 `timer` 触发器）。
+  - 在公共 Overlay 中关闭 `config_intrusiveNotificationLed` 并将 `config_deviceLightCapabilities` 置零，在 `FrameworksResUke` 配置原厂 HyperOS 4 相机隐私绿灯色值（`#ff004b00`，green=75/255）接入 AOSP `CameraPrivacyLightController`。
+- **磁吸键盘（Nanosic pogo HID）按连接状态动态绑定，消除开机常驻鼠标光标（`patches/device/device__xiaomi__sm8635-common.patch`、`overlay/device/xiaomi/sm8635-common/{init,sepolicy}`）**
+  - `nanosic_driver.ko` 驱动加载时会无条件注册虚拟 HID 设备 `00A1`–`00A4`，导致 Android 17 `PointerChoreographer` 在未外接任何键鼠时开机即常驻显示鼠标光标。
+  - 新增在 `post-fs-data` 阶段启动的最小权限守护服务 `vendor.uke-keyboard-hid`（`uke-keyboard-hid.sh` 及收紧的 SELinux 策略）：永久解绑虚拟鼠标 `0006:15D9:00A2`（对齐原厂 HyperOS 4 行为），仅在磁吸键盘物理连接（`Connected=[1]`）时动态绑定 `00A1`/`00A3`/`00A4`。
+- **继承自 LineageOS 24.0 社区的硬件与外设修复**
+  - 四扬声器立体声与蓝牙 A2DP 脱离异常 `deep_buffer` 路由
+  - `dtbo.img` 屏幕刷新率表修补（支持 `144 / 120 / 90 / 60 Hz`）与 CliffsP (`642`) / Cliffs7P (`643`) 温控配置
+  - 小米焦点键盘原生 `MiDevAuth` 鉴权桥接、硬件确认 Caps Lock 指示灯，以及 `Off / 20 / 60 / 100` 背光控制 App 与快捷磁贴（`UkeKeyboardBacklight`）
+  - 蓝牙 / Pogo / USB 外接物理键盘自动软键盘管理（`UkeImeAuto`）、软键盘与桌面模式快捷磁贴（`UkeSoftKeyboardTile` / `UkeDesktopModeTile`）
+  - `frameworks/base` 触控优先默认显示桌面模式策略（`config_enableDesktopFirstOnDefaultDisplay`）
+  - `bionic` / `build/soong` / `prebuilts/clang` / `vendor/lineage` 沙箱头文件清理与 `SOONG_GOGC` / `SOONG_GOMEMLIMIT` 内存控制补丁
 
 ---
 
@@ -52,10 +82,10 @@
 .
 ├── local_manifests/
 │   └── uke.xml                  # PixelOS hardware/xiaomi 与锁定基准提交的小米平板 7 设备/内核/Vendor 仓库清单
-├── patches/
-│   ├── platform/                # PixelOS / AOSP / LineageOS 上游修复与平台补丁（7 个仓库）
+├── patches/                     # 共 13 个补丁（10 个平台补丁 + 3 个设备补丁）
+│   ├── platform/                # PixelOS / AOSP / LineageOS 上游修复与平台补丁（10 个仓库）
 │   └── device/                  # device/xiaomi/{uke,sm8635-common,uke-kernel} 补丁（3 个仓库）
-├── overlay/                     # 新增纯文本源码覆盖层（custom_uke.mk、PixelLauncherResUke、键盘/磁贴/UkeImeAuto 等）
+├── overlay/                     # 共 70 个纯文本源码覆盖文件（各类 RRO、悬浮键盘/HID/背光、快捷磁贴、UkeImeAuto 等）
 ├── scripts/
 │   └── apply_patches.py         # 预检（--check）、应用（--apply）、回退（--revert）辅助脚本
 ├── UPSTREAMS.json               # 经实测验证的上游仓库地址与精确基准 commit 记录
@@ -65,6 +95,36 @@
 ├── NOTICE                       # 上游归属与第三方声明
 └── LICENSES/                    # Apache-2.0 与 JohnnyFFM MIT 许可证原文
 ```
+
+### 补丁与覆盖层明细
+
+- **平台补丁（`patches/platform/`，共 10 个仓库）**
+
+  | 目标仓库 | 补丁文件名 | 修改摘要 |
+  | --- | --- | --- |
+  | `bionic` | `bionic.patch` | 暴露 `bionic_clean_header` 文件组以支持沙箱化内核头文件清理 |
+  | `build/soong` | `build__soong.patch` | 处理绝对路径 `out` 目录并透传 `SOONG_GOGC` / `SOONG_GOMEMLIMIT` |
+  | `frameworks/av` | `frameworks__av.patch` | 保持 `ComponentStore` 的 Android 14 GRF ABI（`0x108`）以修复 Vendor C2 HAL 崩溃 |
+  | `frameworks/base` | `frameworks__base.patch` | 触控优先桌面模式策略配置，以及无缝旋转时不可移动导航栏两段式过渡动画 |
+  | `hardware/qcom-caf/thermal` | `hardware__qcom-caf__thermal.patch` | 为高通温控 HAL 添加 CliffsP（`642`）/ Cliffs7P（`643`）平台 ID |
+  | `packages/apps/Aperture` | `packages__apps__Aperture.patch` | 大屏旋转补偿、自适应横屏右侧栏、无缝旋转与防抖、零重绑 `ApertureCameraController` 及 FLIP/轨道过渡动效 |
+  | `packages/apps/Settings` | `packages__apps__Settings.patch` | 在纯 Wi-Fi / 非蜂窝设备的关于本机、设置搜索与 `TestingSettings` 中隐藏移动网络信息入口 |
+  | `packages/services/Telephony` | `packages__services__Telephony.patch` | 为导出的 `RadioInfo` / `PhoneInformationV2` 添加非蜂窝设备守卫，防止崩溃重启 |
+  | `prebuilts/clang/host/linux-x86` | `prebuilts__clang__host__linux-x86.patch` | 暴露 `lineage_clean_headers_py_clang` 文件组以支持沙箱化头文件清理 |
+  | `vendor/lineage` | `vendor__lineage.patch` | 在 `lineage_generator` 中声明 `clean_headers.sh` 所需沙箱工具与头文件输入 |
+
+- **设备补丁（`patches/device/`，共 3 个仓库）**
+
+  | 目标仓库 | 补丁文件名 | 修改摘要 |
+  | --- | --- | --- |
+  | `device/xiaomi/uke` | `device__xiaomi__uke.patch` | `custom_uke` 产品接入、`PixelLauncherResUke` 与 `SettingsResUke`（`EXTRACT_ONLY;FILEGROUP` 监管标签）、默认自动旋转、OS4.0.4.0 专有清单、`system_dlkm` 安装修复、键盘/输入法/快捷磁贴包 |
+  | `device/xiaomi/sm8635-common` | `device__xiaomi__sm8635-common.patch` | OS4 静态 Adreno 属性、10.5 GiB super 与 `2026-10-01` SPL、OS4 专有库修补、移除 `deep_buffer`、Nanosic HID 按连接动态绑定与 SELinux/VINTF、仅相机隐私灯 Lights HAL |
+  | `device/xiaomi/uke-kernel` | `device__xiaomi__uke-kernel.patch` | `extract-files.sh` 改用本地预编译 `extract_dtb` 与 `fdtget` |
+
+- **纯文本源码覆盖层（`overlay/`，共 70 个文件）**
+  - `overlay/device/xiaomi/sm8635-common/`（23 个文件）：Nanosic 键盘 IDC、init 脚本（`uke-keyboard-auth.sh`、`uke-keyboard-backlight.sh`、`uke-keyboard-capslock.sh`、`uke-keyboard-hid.sh`）、`midevauth` AIDL/鉴权组件及 SELinux 策略。
+  - `overlay/device/xiaomi/uke/`（39 个文件）：`custom_uke.mk`、`overlays/{FrameworksResUke,FrameworksResUkeDesktopDisabled,PixelLauncherResUke,SettingsResUke}`、`keyboardbacklight`（含 Material 设置图标与 `zh-rCN` 简体中文）、`desktopmodetile`、`softkeyboardtile` 及 `UkeImeAuto` 特权白名单。
+  - `overlay/packages/apps/UkeImeAuto/`（8 个文件）：蓝牙 / Pogo / USB 外接物理键盘自动软键盘管理助手。
 
 ---
 
@@ -109,7 +169,7 @@ repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j$(nproc)
 ### 2. 应用平台修复、设备补丁与源码覆盖层
 
 ```bash
-# 先只读预检（确保 10 个补丁与 63 个覆盖文件全部无冲突）
+# 先只读预检（确保 13 个补丁与 70 个覆盖文件全部无冲突）
 python3 ~/xiaomi-uke-pixelos/scripts/apply_patches.py --root ~/pixelos-uke --check
 
 # 确认输出 PREFLIGHT_PASS 后正式应用
@@ -128,7 +188,8 @@ cd ~/pixelos-uke
 # 1) 提取 OS4 内核、DTB、修补刷新率后的 DTBO 及 ramdisk/vendor/system DLKM 模块
 (cd device/xiaomi/uke-kernel && ./extract-files.sh /path/to/uke-ota_full-OS4.0.4.0.XOZCNXM.zip)
 
-# 2) 提取 sm8635-common 与 uke 的 OS4 专有文件及 21 个底层固件镜像（自动生成 vendor/xiaomi/* Makefile）
+# 2) 提取 sm8635-common 与 uke 的 OS4 专有文件、21 个底层固件镜像及原厂 SettingsRroDeviceTypeOverlay.apk
+#    （以 EXTRACT_ONLY 提取供 Soong zip2zip 抽取国行 2410CRP4CC 监管标签至 SettingsResUke，自动生成 vendor/xiaomi/* Makefile）
 (cd device/xiaomi/uke && ./extract-files.py /path/to/uke-ota_full-OS4.0.4.0.XOZCNXM.zip)
 ```
 
